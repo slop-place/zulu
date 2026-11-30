@@ -406,12 +406,7 @@ struct ConversationSnapshot: Equatable, Sendable {
             guard let previous else {
                 return GroupedMessage(message: message, startsGroup: true, startsDay: true)
             }
-            // The first unread message always carries its date beside the unread line.
-            // A conversation opens on it from what is stored, often before the message
-            // before it has arrived; were its date to depend on that message, it would
-            // vanish once that message landed and the whole screen would jump.
             let startsDay = !Calendar.current.isDate(previous.date, inSameDayAs: message.date)
-                || message.id == firstUnreadID
             let sameSender = previous.senderID == message.senderID
             let closeInTime = message.timestamp - previous.timestamp < groupingWindow
             let continues = sameSender && closeInTime && !startsDay && message.id != firstUnreadID
