@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.2](https://github.com/slop-place/zulu/compare/zulu-v1.24.1...zulu-v1.24.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* stop showing a second Today divider above the first unread message ([#95](https://github.com/slop-place/zulu/issues/95)) ([0151c66](https://github.com/slop-place/zulu/commit/0151c663cb0196d98af7a7e7c28b0d8dbc104191))
+
 ## [1.24.1](https://github.com/slop-place/zulu/compare/zulu-v1.24.0...zulu-v1.24.1) (2026-11-30)
 
 
