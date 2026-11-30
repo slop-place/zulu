@@ -51,7 +51,15 @@ struct RootView: View {
         case .signedOut:
             SignInView()
         case .signedIn:
-            ShellChooser().attachmentPreviews()
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: SidebarGallery.launchKey) {
+                SidebarGallery()
+            } else {
+                NativeShellView().attachmentPreviews()
+            }
+            #else
+            NativeShellView().attachmentPreviews()
+            #endif
         }
     }
 }

@@ -49,33 +49,7 @@ struct MacComposerBar: View {
                 replyBanner(replyingTo)
             }
 
-            HStack(alignment: .bottom, spacing: 8) {
-                Button {
-                    importingFiles = true
-                } label: {
-                    Image(systemName: "paperclip")
-                        .font(.body)
-                        .frame(width: 26, height: 26)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.borderless)
-                .help("Attach Files")
-                .padding(.bottom, 2)
-
-                field
-
-                Button {
-                    isEditing ? saveEdit() : send()
-                } label: {
-                    Image(systemName: isEditing ? "checkmark" : "arrow.up")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 18, height: 18)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!canSend)
-                .help(isEditing ? "Save  ⏎" : "Send  ⏎")
-                .padding(.bottom, 2)
-            }
+            field
         }
         .padding(.horizontal, Self.horizontalPadding)
         .padding(.vertical, 8)
@@ -117,18 +91,34 @@ struct MacComposerBar: View {
     }
 
     private static let uploadInset: CGFloat = 6
+    /// Half a single line's height, so a one-line field is a capsule and a taller one keeps the same ends.
+    private static let fieldCornerRadius: CGFloat = 16
+    private static let buttonSide: CGFloat = 26
+    private static let buttonInset: CGFloat = 3
 
     private var field: some View {
         VStack(alignment: .leading, spacing: 0) {
             ComposerUploadStrip(uploads: uploads, inset: Self.uploadInset)
             fieldInput
         }
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color(nsColor: .separatorColor)))
+        .glassEffect(.regular, in: .rect(cornerRadius: Self.fieldCornerRadius))
     }
 
     private var fieldInput: some View {
         HStack(alignment: .bottom, spacing: 4) {
+            Button {
+                importingFiles = true
+            } label: {
+                Image(systemName: "paperclip")
+                    .foregroundStyle(TextTone.secondary)
+                    .frame(width: Self.buttonSide, height: Self.buttonSide)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .help("Attach Files")
+            .padding(.leading, Self.buttonInset)
+            .padding(.bottom, Self.buttonInset)
+
             MacComposerTextView(
                 text: $draft,
                 cursor: $cursor,
@@ -143,24 +133,38 @@ struct MacComposerBar: View {
                     uploads.upload(data, filename: name, contentType: type.preferredMIME, model: model)
                 }
             )
-            .padding(.leading, 6)
 
             Button {
                 showingEmoji = true
             } label: {
                 Image(systemName: "face.smiling")
                     .foregroundStyle(TextTone.secondary)
-                    .frame(width: 26, height: 26)
+                    .frame(width: Self.buttonSide, height: Self.buttonSide)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .help("Emoji")
-            .padding(.trailing, 4)
-            .padding(.bottom, 3)
+            .padding(.bottom, Self.buttonInset)
             .popover(isPresented: $showingEmoji, arrowEdge: .top) {
                 MacComposerPicker(insertEmoji: { insert($0) }, insertGIF: { insertOnOwnLine($0.markdown) })
             }
+
+            if canSend {
+                Button {
+                    isEditing ? saveEdit() : send()
+                } label: {
+                    Image(systemName: isEditing ? "checkmark" : "arrow.up")
+                        .font(.body.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.circle)
+                .help(isEditing ? "Save  ⏎" : "Send  ⏎")
+                .padding(.bottom, Self.buttonInset)
+                .transition(.scale.combined(with: .opacity))
+            }
         }
+        .padding(.trailing, Self.buttonInset)
+        .animation(.snappy(duration: 0.15), value: canSend)
     }
 
     /// Who is being answered, and enough of what they said to be sure it is the right

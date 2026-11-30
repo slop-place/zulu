@@ -46,8 +46,8 @@ struct RemoteImage: View {
                 MovingPicture(animation: animation, cornerRadius: Self.cornerRadius) {
                     image.resizable().scaledToFit()
                 }
+                .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                    .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
             } else if failed {
                 Label(alt ?? "Image", systemImage: "photo")
                     .font(.footnote)
@@ -61,7 +61,7 @@ struct RemoteImage: View {
                     .overlay { ProgressView() }
             }
         }
-        .frame(maxWidth: 320, alignment: .leading)
+        .frame(maxWidth: Self.maxSide, maxHeight: Self.maxSide, alignment: .leading)
         #if os(iOS)
         .keepsReaderInPlace()
         #endif
@@ -87,8 +87,10 @@ struct RemoteImage: View {
         }
     }
 
-    /// The picture is shown at most 320 points wide, so it need not be decoded larger
-    /// than that on a 3x screen.
+    /// Caps height as well as width, so a tall photo cannot fill the conversation.
+    private static let maxSide: CGFloat = 320
+    /// The picture is shown at most `maxSide` points on a side, so it need not be decoded
+    /// larger than that on a 3x screen.
     private static let maxPixels = 960
     /// Every frame of a moving picture is held at once, so they are kept smaller.
     private static let maxFramePixels = 640

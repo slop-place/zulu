@@ -2,6 +2,11 @@ import Foundation
 import SwiftUI
 import ZuluStore
 
+/// Whether Recent is offered at all. Off, it leaves the tab bar, the rail and the menus.
+enum RecentSettings {
+    static let showsKey = "sidebar.showsRecent"
+}
+
 /// One row of the Recent list, resolved against the model: where it opens, what it is
 /// called, and who last spoke. A chat channel's rows are merged by `resolve`, which is
 /// why the counts are writable.
@@ -20,6 +25,23 @@ struct RecentEntry: Identifiable, Equatable {
     var mentionCount: Int
     /// The conversation whose newest message this row is waiting on, if any.
     let missingNewest: ConversationSource?
+
+    /// A direct message drawn exactly as Recent draws one, so the two lists match.
+    @MainActor
+    init(dm: DMSummary, model: AppModel) {
+        id = dm.dmKey
+        destination = .dm(dm.dmKey)
+        title = model.title(forDM: dm.dmKey)
+        channel = nil
+        preview = model.preview(forDM: dm)
+        date = dm.date
+        isRestricted = false
+        avatarName = title
+        avatarUserID = model.soleParticipant(inDM: dm.dmKey)
+        unreadCount = dm.unreadCount
+        mentionCount = 0
+        missingNewest = dm.date == nil ? .dm(key: dm.dmKey) : nil
+    }
 
     @MainActor
     init(row: RecentConversation, model: AppModel) {

@@ -4,19 +4,10 @@ import ZuluStore
 /// Everything that is about the app rather than about one channel, in one place. The
 /// list header's menu keeps the actions that belong to the list on show.
 struct SettingsView: View {
-    /// A sheet has Done; a tab of its own has nowhere to be dismissed to.
-    var showsDone = true
-
-    @AppStorage(ChannelsTabMode.storageKey) private var channelsTab = ChannelsTabMode.standard
-    @AppStorage(ShellLayout.foldableKey) private var isFoldable = false
-    @AppStorage(ShellLayout.tabBarKey) private var prefersTabBar = false
-
     @Environment(AppModel.self) private var model
     @Environment(NotificationServiceSettings.self) private var notifications
-    @Environment(\.dismiss) private var dismiss
 
-    @State private var showingNotifications = false
-    @State private var showingHidden = false
+    @AppStorage(RecentSettings.showsKey) private var showsRecent = true
     @State private var confirmingMarkAllRead = false
     @State private var confirmingSignOut = false
     @State private var editingGroup: GroupID?
@@ -30,6 +21,7 @@ struct SettingsView: View {
             Form {
                 if let account = model.account {
                     Section("Account") {
+                        AccountSummary(avatarSize: Self.accountAvatarSize)
                         LabeledContent("Server", value: account.realmURL.host() ?? account.realmURL.absoluteString)
                         LabeledContent("Signed in as", value: account.email)
                     }
@@ -37,18 +29,22 @@ struct SettingsView: View {
 
                 groupsSection
 
-                layoutSection
+                Section {
+                    Toggle("Show Recent", isOn: $showsRecent)
+                } footer: {
+                    Text("Off, Zulu opens on Channels and Recent leaves the tab bar.")
+                }
 
                 Section {
-                    Button {
-                        showingNotifications = true
+                    NavigationLink {
+                        NotificationSettingsView()
                     } label: {
-                        Label("Push notifications", systemImage: "bell.badge")
+                        Label("Push Notifications", systemImage: "bell.badge")
                     }
-                    Button {
-                        showingHidden = true
+                    NavigationLink {
+                        HiddenChannelsView()
                     } label: {
-                        Label("Hidden channels", systemImage: "eye.slash")
+                        Label("Hidden Channels", systemImage: "eye.slash")
                     }
                 } footer: {
                     Text("Groups, renames and hidden channels stay on your devices. Zulip never sees them.")
@@ -73,12 +69,6 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if showsDone {
-                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                }
-            }
-            .sheet(isPresented: $showingNotifications) { NotificationSettingsView() }
             .sheet(item: $editingGroup) { group in GroupEditor(groupID: group.id) }
             .sheet(isPresented: $reorderingGroups) { ReorderGroupsView(groups: model.groups) }
             .alert("New group", isPresented: $creatingGroup) {
@@ -98,7 +88,6 @@ struct SettingsView: View {
             } message: { _ in
                 Text("Its channels are kept. Nothing changes on the server.")
             }
-            .sheet(isPresented: $showingHidden) { HiddenChannelsView() }
             .confirmationDialog(
                 "Mark every message as read?",
                 isPresented: $confirmingMarkAllRead,
@@ -116,7 +105,6 @@ struct SettingsView: View {
                 titleVisibility: .visible
             ) {
                 Button("Sign Out", role: .destructive) {
-                    dismiss()
                     Task {
                         // The push service holds the account's key and would keep pushing for it.
                         await notifications.signOut()
@@ -140,7 +128,7 @@ struct SettingsView: View {
                     HStack(spacing: 12) {
                         GroupAvatar(name: group.name, icon: group.icon, size: 32, active: true)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(group.name).foregroundStyle(.primary)
+                            Text(group.name).foregroundStyle(Color(.label))
                             Text(group.channelCount == 1 ? "1 channel" : "\(group.channelCount) channels")
                                 .font(.caption)
                                 .foregroundStyle(TextTone.secondary)
@@ -182,29 +170,6 @@ struct SettingsView: View {
         }
     }
 
-    /// A foldable always has the tab bar; only another phone has a choice. Only the tab bar
-    /// has a channels tab to configure.
-    private var layoutSection: some View {
-        Section {
-            if !isFoldable {
-                Toggle("Tab bar layout", isOn: $prefersTabBar)
-            }
-            if isFoldable || prefersTabBar {
-                Picker("Channels tab shows", selection: $channelsTab) {
-                    ForEach(ChannelsTabMode.allCases) { mode in
-                        Text(mode.title).tag(mode)
-                    }
-                }
-            }
-        } header: {
-            Text("Layout")
-        } footer: {
-            if !isFoldable {
-                Text("Tabs along the bottom for Recent, Direct Messages, groups and channels, instead of the drawer.")
-            }
-        }
-    }
-
     /// Opens the new group's editor here, rather than letting the shell jump to it.
     private func createGroup() {
         let name = newGroupName.trimmingCharacters(in: .whitespaces)
@@ -220,6 +185,8 @@ struct SettingsView: View {
     private struct GroupID: Identifiable {
         let id: String
     }
+
+    private static let accountAvatarSize: CGFloat = 40
 
     private static var version: String {
         let info = Bundle.main.infoDictionary

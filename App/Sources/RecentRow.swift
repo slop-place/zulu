@@ -10,14 +10,27 @@ struct RecentRow: View, Equatable {
     let entry: RecentEntry
     let isOpen: Bool
     let minHeight: CGFloat
+    @Environment(\.displayScale) private var displayScale
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.entry == rhs.entry && lhs.isOpen == rhs.isOpen && lhs.minHeight == rhs.minHeight
+    }
 
     private var isUnread: Bool { entry.unreadCount > 0 }
+
+    private static let leadingPadding: CGFloat = 4
+    private static let avatarSize: CGFloat = 34
+    private static let avatarSpacing: CGFloat = 9
+    private static let previewLinesWithoutChannel = 2
+    /// Where the text starts, past the unread dot and the avatar.
+    private static let separatorInset = leadingPadding + ConversationUnreadDot.size
+        + ConversationUnreadDot.spacing + avatarSize + avatarSpacing
 
     var body: some View {
         HStack(spacing: ConversationUnreadDot.spacing) {
             ConversationUnreadDot(visible: isUnread)
-            HStack(spacing: 9) {
-                SenderAvatar(name: entry.avatarName, userID: entry.avatarUserID, size: 34)
+            HStack(spacing: Self.avatarSpacing) {
+                SenderAvatar(name: entry.avatarName, userID: entry.avatarUserID, size: Self.avatarSize)
                     .opacity(isUnread ? 1 : 0.8)
                     // An initial read out before the name says nothing.
                     .accessibilityHidden(true)
@@ -43,11 +56,12 @@ struct RecentRow: View, Equatable {
                     }
                     RecentChannelLine(channel: entry.channel, isRestricted: entry.isRestricted)
                         .font(.footnote)
-                    HStack(spacing: 4) {
+                    HStack(alignment: .top, spacing: 4) {
+                        // Without a channel line, the preview takes its room.
                         Text(entry.preview ?? " ")
                             .font(.footnote)
                             .foregroundStyle(isUnread ? TextTone.secondary : TextTone.tertiary)
-                            .lineLimit(1)
+                            .lineLimit(entry.channel == nil ? Self.previewLinesWithoutChannel : 1)
                         Spacer(minLength: 4)
                         if entry.mentionCount > 0 {
                             Badge(count: entry.mentionCount, mention: true)
@@ -59,13 +73,21 @@ struct RecentRow: View, Equatable {
             }
         }
         .frame(minHeight: minHeight)
-        .padding(.leading, 4)
+        .padding(.leading, Self.leadingPadding)
         .padding(.trailing, 8)
         .padding(.vertical, 6)
         .background(
             isOpen ? Color(.tertiarySystemFill) : .clear,
             in: RoundedRectangle(cornerRadius: 8)
         )
+        .overlay(alignment: .bottom) {
+            // Inset to the text, as Messages and Mail draw it, so avatars stand in a column.
+            Rectangle()
+                .fill(.separator)
+                .frame(height: 1 / displayScale)
+                .padding(.leading, Self.separatorInset)
+                .opacity(isOpen ? 0 : 1)
+        }
         .contentShape(.rect)
         .accessibilityValue(isUnread ? "\(entry.unreadCount) unread" : "")
     }

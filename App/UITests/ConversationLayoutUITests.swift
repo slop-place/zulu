@@ -14,6 +14,7 @@ final class ConversationLayoutUITests: XCTestCase {
     static let maxFlicksToNewest = 6
     static let historySwipes = 4
     static let settleSeconds: UInt32 = 2
+    static let launchSeconds: TimeInterval = 10
 
     override func setUp() {
         continueAfterFailure = false
@@ -83,13 +84,17 @@ final class ConversationLayoutUITests: XCTestCase {
         app.launchArguments = ["-scrollDebug", "YES"]
         app.launch()
         let field = app.textViews.firstMatch
-        try XCTSkipUnless(field.waitForExistence(timeout: 10), "no conversation open: sign in and open one first")
-        sleep(Self.settleSeconds)
-        // The drawer opens on launch and pushes the conversation off to the right.
-        if field.frame.minX > app.frame.width / 2 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-            sleep(Self.settleSeconds)
+        if !field.waitForExistence(timeout: Self.launchSeconds) {
+            // Nothing was open when the app last closed: open the newest direct message.
+            let dms = app.tabBars.buttons["DMs"]
+            if dms.waitForExistence(timeout: Self.launchSeconds) {
+                dms.tap()
+                let newest = app.scrollViews.firstMatch.buttons.firstMatch
+                if newest.waitForExistence(timeout: Self.launchSeconds) { newest.tap() }
+            }
         }
+        try XCTSkipUnless(field.waitForExistence(timeout: Self.launchSeconds), "no conversation open: sign in first")
+        sleep(Self.settleSeconds)
         return app
     }
 

@@ -28,6 +28,20 @@ enum SidebarEntry: Identifiable, Equatable {
         }
     }
 
+    var unreadCount: Int {
+        switch self {
+        case .channel(let channel): channel.rowUnreadCount
+        case .promoted(let promoted): promoted.unreadCount
+        }
+    }
+
+    var mentionCount: Int {
+        switch self {
+        case .channel(let channel): channel.rowMentionCount
+        case .promoted(let promoted): promoted.mentionCount
+        }
+    }
+
     /// A promoted topic is one conversation, never a list of them, so it never draws the
     /// forum icon even when the channel it came from does.
     var rendersAsForum: Bool {

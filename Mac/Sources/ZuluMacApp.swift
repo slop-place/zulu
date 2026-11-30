@@ -17,7 +17,7 @@ struct ZuluMacApp: App {
         // question ("which one is live?") with no good answer.
         Window("Zulu", id: "main") {
             MacRootView()
-                .containerBackground(Platform.canvas, for: .window)
+                .containerBackground(MacSurface.content, for: .window)
                 .environment(model)
                 .environment(ui)
                 .task {
@@ -77,22 +77,34 @@ enum SidebarSection: Equatable, Hashable {
     case group(String)
     /// Channels no group has claimed, so filing is optional rather than required.
     case unfiled
+    /// Every channel, each group as its own section.
+    case all
 
     private static let groupPrefix = "group:"
+
+    /// Lists conversations that live in other sections, so opening one does not move the sidebar.
+    var spansSections: Bool { self == .recent || self == .all }
 
     var storageKey: String {
         switch self {
         case .recent: "recent"
         case .dms: "dms"
         case .unfiled: "unfiled"
+        case .all: "all"
         case .group(let id): Self.groupPrefix + id
         }
     }
 }
 
+/// The system's text background: #1e1e1e in dark mode, so the glass sidebar and toolbar
+/// separate from the conversation without drawn lines.
+enum MacSurface {
+    static let content = Color(nsColor: .textBackgroundColor)
+}
+
 /// What the sidebar shows, chosen in Settings.
 enum MacSidebarSettings {
-    static let showsRecentKey = "sidebar.showsRecent"
+    static let showsRecentKey = RecentSettings.showsKey
     static let pinsUnreadDMsKey = "sidebar.pinsUnreadDirectMessages"
 }
 

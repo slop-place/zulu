@@ -13,8 +13,7 @@ struct MacDetailView: View {
 
     var body: some View {
         content
-            .background(Platform.canvas.ignoresSafeArea())
-            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            .background(MacSurface.content.ignoresSafeArea())
     }
 
     @ViewBuilder
@@ -65,7 +64,7 @@ struct MacEmptyDetail: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .navigationTitle("Zulu")
+        .navigationTitle("")
     }
 }
 

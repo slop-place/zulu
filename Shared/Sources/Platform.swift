@@ -121,15 +121,6 @@ enum Platform {
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .black : .windowBackgroundColor
     })
 
-    /// The sidebar's surface: a step up from the canvas in dark mode, so the list and the
-    /// conversation read as separate panes without leaning on the divider.
-    static let sidebar = Color(NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(white: sidebarDarkWhite, alpha: 1)
-            : .windowBackgroundColor
-    })
-    private static let sidebarDarkWhite: CGFloat = 0.1
-
     /// The system's text roles, under one name on both platforms.
     static let label = NSColor.labelColor
     static let secondaryLabel = NSColor.secondaryLabelColor

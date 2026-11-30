@@ -39,6 +39,9 @@ final class AppModel {
     private(set) var groups: [ChannelGroupSummary] = []
     fileprivate(set) var unfiledChannels: [ChannelSummary] = []
     fileprivate(set) var unfiledPromoted: [PromotedTopicSummary] = []
+    /// Hidden channels no group has claimed that have a mention waiting. Their row lives
+    /// on the unfiled page, so that page stays while they do.
+    fileprivate(set) var unfiledMentionedHidden: [ChannelSummary] = []
     /// The unfiled pile's rail button, which counts its promoted topics as well as its
     /// channels.
     var unfiledHasUnread: Bool {
@@ -249,6 +252,7 @@ final class AppModel {
         allChannels = []
         groups = []
         unfiledChannels = []
+        unfiledMentionedHidden = []
         recentTopics = [:]
         sidebarObserversStarted = false
         dms = []
@@ -879,6 +883,12 @@ extension AppModel {
                 [weak self] rows in
                 self?.unfiledPromoted = rows
             }
+        )
+        observers.append(
+            store.observeMentionedHiddenChannels(inGroup: nil).removeDuplicates()
+                .start(in: store.writer, onError: { _ in }) { [weak self] rows in
+                    self?.unfiledMentionedHidden = rows
+                }
         )
         observers.append(
             store.observeRecentTopics().removeDuplicates().start(in: store.writer, onError: { _ in }) { [weak self] rows in

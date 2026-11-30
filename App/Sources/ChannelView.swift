@@ -39,25 +39,25 @@ struct ChannelView: View {
                             .fill(topic.unreadCount > 0 ? Color.accentColor : .clear)
                             .frame(width: 8, height: 8)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(topic.name.isEmpty ? "general chat" : topic.name)
-                                .font(.body.weight(topic.unreadCount > 0 ? .semibold : .regular))
-                                .foregroundStyle(topic.unreadCount > 0 ? SidebarTone.unread : Color.primary)
-                                .lineLimit(2)
-                            // Held open while the sender is fetched, so the row does not
-                            // grow under a finger about to tap the one below.
-                            Text(topic.lastSender ?? " ")
-                                .font(.footnote).foregroundStyle(TextTone.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 4)
-                        VStack(alignment: .trailing, spacing: 4) {
-                            if let date = topic.date {
-                                Text(RecentTime.label(for: date))
-                                    .font(.footnote)
-                                    .foregroundStyle(topic.unreadCount > 0 ? Color.accentColor : TextTone.secondary)
-                                    .monospacedDigit()
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text(topic.name.isEmpty ? "general chat" : topic.name)
+                                    .font(.body.weight(topic.unreadCount > 0 ? .semibold : .regular))
+                                    .foregroundStyle(topic.unreadCount > 0 ? SidebarTone.unread : Color.primary)
+                                    .lineLimit(2)
+                                Spacer(minLength: 4)
+                                if let date = topic.date {
+                                    ConversationTime(date: date, isUnread: topic.unreadCount > 0).font(.footnote)
+                                }
                             }
-                            if topic.unreadCount > 0 {
-                                UnreadCount(count: topic.unreadCount)
+                            HStack(spacing: 4) {
+                                // Held open while the sender is fetched, so the row does not
+                                // grow under a finger about to tap the one below.
+                                Text(topic.lastSender ?? " ")
+                                    .font(.footnote).foregroundStyle(TextTone.secondary).lineLimit(1)
+                                Spacer(minLength: 4)
+                                if topic.unreadCount > 0 {
+                                    UnreadCount(count: topic.unreadCount)
+                                }
                             }
                         }
                     }
@@ -77,7 +77,7 @@ struct ChannelView: View {
                 }
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
         .navigationTitle("#\(channel.name)")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

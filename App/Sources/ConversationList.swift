@@ -272,8 +272,7 @@ private struct ConversationCell: @MainActor TiledCellContent {
 
     private static let horizontalPadding: CGFloat = 16
     private static let groupSpacing: CGFloat = 18
-    private static let continuationSpacing: CGFloat = 11
-    private static let unreadSpacing: CGFloat = 10
+    private static let continuationSpacing: CGFloat = 3
 
     func body(context: CellContext<Void>) -> some View {
         row
@@ -292,11 +291,9 @@ private struct ConversationCell: @MainActor TiledCellContent {
         switch item {
         case .message(let entry, let reactions, let isFirstUnread):
             VStack(alignment: .leading, spacing: 0) {
-                if entry.startsDay {
-                    DayDivider(date: entry.message.date).padding(.top, Self.groupSpacing)
-                }
-                if isFirstUnread {
-                    UnreadDivider().padding(.top, Self.unreadSpacing)
+                if entry.startsDay || isFirstUnread {
+                    ConversationDivider(date: entry.startsDay ? entry.message.date : nil, unread: isFirstUnread)
+                        .padding(.top, ConversationDivider.topSpacing)
                 }
                 MessageRow(message: entry.message, startsGroup: entry.startsGroup, reactions: reactions)
                     .background { TargetHighlight(loader: host.loader, messageID: entry.message.id) }

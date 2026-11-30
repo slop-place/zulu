@@ -244,7 +244,7 @@ struct MacGroupEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                MacGroupAvatar(name: name, icon: icon, size: 56, active: true)
+                MacGroupAvatar(name: name, icon: icon, size: 56)
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Group name", text: $name)
                         .textFieldStyle(.roundedBorder)

@@ -124,22 +124,26 @@ struct GroupEditor: View {
     }
 }
 
-/// The rail bubble for a group: its icon, or its initials when it has none.
+/// A group's mark: its icon, or its initials when it has none.
 struct GroupAvatar: View {
     let name: String
     let icon: Data?
     var size: CGFloat = 46
     var active = false
 
+    private static let cornerFraction: CGFloat = 0.28
+
+    static func cornerRadius(for size: CGFloat) -> CGFloat { size * cornerFraction }
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: active ? size * 0.3 : size * 0.5)
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius(for: size))
         Group {
             if let icon, let image = UIImage(data: icon) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Text(initials)
                     .font(.system(size: size * 0.33, weight: .bold))
-                    .foregroundStyle(active ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(active ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             }
         }
         .frame(width: size, height: size)
@@ -168,20 +172,5 @@ struct GroupAvatar: View {
             image.draw(in: CGRect(origin: .zero, size: size))
         }
         return resized.jpegData(compressionQuality: 0.8)
-    }
-}
-
-/// A plain system-image rail button, styled to match the group bubbles beside it.
-struct RailIcon: View {
-    let systemImage: String
-    var active = false
-    var size: CGFloat = 46
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: active ? size * 0.3 : size * 0.5)
-        Image(systemName: systemImage)
-            .foregroundStyle(active ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-            .frame(width: size, height: size)
-            .glassEffect(.regular.tint(active ? .accentColor : nil).interactive(), in: shape)
     }
 }
