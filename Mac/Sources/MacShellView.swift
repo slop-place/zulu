@@ -205,12 +205,10 @@ struct MacShellView: View {
             Divider()
             list
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                MacSidebarFooter()
-            }
-        }
+        // A bar with a hard edge, so rows scrolling under it stop at its top rather than
+        // showing through.
+        .safeAreaBar(edge: .bottom, spacing: 0) { MacSidebarFooter() }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
     }
 
     /// The foldable's tabs, as a Mac draws a tab bar given the room: a sidebar of them,
@@ -269,7 +267,8 @@ struct MacShellView: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom, spacing: 0) { MacSidebarFooter() }
+        .safeAreaBar(edge: .bottom, spacing: 0) { MacSidebarFooter() }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
     }
 
     /// Clicking blank sidebar leaves the section as it was.
