@@ -285,6 +285,7 @@ struct MacShellView: View {
     /// does not respond.
     private var list: some View {
         List(selection: destinationBinding) {
+            let membership = ui.section == .all ? channelGroups : [:]
             // A direct message that needs an answer is pinned above whatever section is
             // showing, so it is never hidden behind a rail switch. It stays while it is
             // the open conversation, rather than vanishing the moment it is read.
@@ -294,7 +295,7 @@ struct MacShellView: View {
                 } header: { MacSidebarHeader(title: "Direct Messages") }
             }
             if ui.section == .all {
-                allSections
+                allSections(membership: membership)
             } else {
                 Section { sectionRows }
             }
@@ -302,7 +303,7 @@ struct MacShellView: View {
             if ui.section != .dms, ui.section != .recent, !mentionedHidden.isEmpty {
                 Section {
                     ForEach(mentionedHidden) { channel in
-                        channelRow(channel, groupID: ui.section == .all ? channelGroups[channel.id] : currentGroupID)
+                        channelRow(channel, groupID: ui.section == .all ? membership[channel.id] : currentGroupID)
                     }
                 } header: { MacSidebarHeader(title: "Hidden") }
             }
@@ -402,8 +403,8 @@ struct MacShellView: View {
 
     /// Every channel, each group as its own section in rail order, then the unfiled ones.
     @ViewBuilder
-    private var allSections: some View {
-        let byGroup = Dictionary(grouping: entries) { groupID(of: $0, membership: channelGroups) }
+    private func allSections(membership: [Int: String]) -> some View {
+        let byGroup = Dictionary(grouping: entries) { groupID(of: $0, membership: membership) }
         ForEach(model.groups) { group in
             if let rows = byGroup[group.id] {
                 Section {
@@ -450,7 +451,7 @@ struct MacShellView: View {
             Menu {
                 Toggle("All Channels", isOn: Binding(
                     get: { ui.section == .all },
-                    set: { if $0 { ui.section = .all } }
+                    set: { ui.section = $0 ? .all : (model.groups.first.map { .group($0.id) } ?? .unfiled) }
                 ))
                 Divider()
                 Button("New Group…") { ui.showingNewGroup = true }

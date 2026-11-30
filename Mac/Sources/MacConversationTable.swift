@@ -716,6 +716,7 @@ final class MacConversationTableCoordinator: NSObject, NSTableViewDataSource, NS
         scrollView.contentInsets.bottom = Self.bottomMargin + inset
         scrollView.scrollerInsets.bottom = inset
         if follow.isPinned, !isUserScrolling { scrollToBottom(animated: false) }
+        noteVisibleRows()
     }
 
     func followNewest(animated: Bool) {
@@ -897,7 +898,10 @@ final class MacConversationTableCoordinator: NSObject, NSTableViewDataSource, NS
 
     private func noteVisibleRows() {
         guard let tableView else { return }
-        let range = tableView.rows(in: tableView.visibleRect)
+        // A message under the composer has not been seen.
+        var uncovered = tableView.visibleRect
+        uncovered.size.height = max(0, uncovered.height - (scrollView?.scrollerInsets.bottom ?? 0))
+        let range = tableView.rows(in: uncovered)
         guard range.length > 0 else { return }
         var visibleMessages: [Int] = []
         for index in range.location..<min(range.location + range.length, rows.count) {

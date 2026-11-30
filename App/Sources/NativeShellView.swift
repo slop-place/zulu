@@ -61,6 +61,23 @@ struct NativeShellView: View {
     }
 
     var body: some View {
+        tabs
+            .onAppear {
+                // Whatever was open when the app last closed, in the tab it opens on.
+                if let destination = model.destination, let tab = conversationTab, opened[tab] == nil {
+                    opened[tab] = destination
+                    compactColumns[tab] = .detail
+                }
+                syncDestination()
+            }
+            // The model's destination is the conversation on screen, so a notification for
+            // one the list is covering still opens it.
+            .onChange(of: conversationTab) { syncDestination() }
+            .onChange(of: compactColumns) { syncDestination() }
+            .onChange(of: horizontalSizeClass) { syncDestination() }
+    }
+
+    private var tabs: some View {
         TabView(selection: $selection) {
             if showsRecent {
                 Tab("Recent", systemImage: "clock", value: ShellTab.recent) {
@@ -91,21 +108,6 @@ struct NativeShellView: View {
             Tab("Settings", systemImage: "gearshape", value: ShellTab.settings) {
                 SettingsView()
             }
-        }
-        .onAppear {
-            // Whatever was open when the app last closed, in the tab it opens on.
-            if let destination = model.destination, let tab = conversationTab, opened[tab] == nil {
-                opened[tab] = destination
-            }
-        }
-        .onChange(of: conversationTab) { _, tab in
-            // The model's destination is the conversation on screen: the tab's own, or
-            // none while Settings is up.
-            guard let tab else {
-                model.destination = nil
-                return
-            }
-            if model.destination != opened[tab] { model.destination = opened[tab] }
         }
         // Opened from outside the list: a tapped notification, a link, "All topics".
         .onChange(of: model.destination) { _, destination in
@@ -209,6 +211,11 @@ struct NativeShellView: View {
     /// Closed, with the list on screen over the conversation behind it.
     private func coversWithList(_ tab: ShellTab) -> Bool {
         horizontalSizeClass == .compact && compactColumns[tab] != .detail
+    }
+
+    private func syncDestination() {
+        let showing = conversationTab.flatMap { coversWithList($0) ? nil : opened[$0] }
+        if model.destination != showing { model.destination = showing }
     }
 
     private func conversationCoversList(in tab: ShellTab) -> Bool {

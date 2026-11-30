@@ -46,7 +46,7 @@ extension AppModel {
     /// page only while there are some, or while there are no groups to show instead.
     var channelsPages: [ChannelsPage] {
         let groups = groups.map { ChannelsPage.group($0.id) }
-        let hasUnfiled = !unfiledChannels.isEmpty || !unfiledPromoted.isEmpty
+        let hasUnfiled = !unfiledChannels.isEmpty || !unfiledPromoted.isEmpty || !unfiledMentionedHidden.isEmpty
         return hasUnfiled || groups.isEmpty ? groups + [.unfiled] : groups
     }
 }
