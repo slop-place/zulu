@@ -83,13 +83,16 @@ struct Badge: View {
     let count: Int
     var mention = false
 
+    /// Grows with the numerals, so a badge stays wider than tall at large text sizes.
+    @ScaledMetric(relativeTo: .caption2) private var horizontalPadding: CGFloat = 6
+
     var body: some View {
         if count > 0 {
             Text(count > 99 ? "99+" : "\(count)")
                 .font(.caption2.weight(.bold))
                 .monospacedDigit()
                 .foregroundStyle(.white)
-                .padding(.horizontal, 6)
+                .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, 2)
                 .background(mention ? Color.red : Color.secondary, in: Capsule())
         }
@@ -116,9 +119,10 @@ struct UnreadCount: View {
 struct PinMark: View {
     var body: some View {
         Image(systemName: "pin.fill")
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(TextTone.tertiary)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(TextTone.secondary)
             .rotationEffect(.degrees(45))
+            .imageScale(.small)
             .accessibilityLabel("Pinned")
     }
 }
@@ -127,13 +131,15 @@ struct PinMark: View {
 /// whether or not they have one.
 struct UnreadDot: View {
     let visible: Bool
+    /// The phone's channel list scales it with Dynamic Type; the Mac keeps it fixed.
+    var diameter = UnreadDot.size
 
     static let size: CGFloat = 7
 
     var body: some View {
         Circle()
             .fill(SidebarTone.unread)
-            .frame(width: Self.size, height: Self.size)
+            .frame(width: diameter, height: diameter)
             .opacity(visible ? 1 : 0)
     }
 }
@@ -147,6 +153,16 @@ enum SidebarTone {
     )
     static let readIcon = Platform.dynamic(
         light: Platform.label.withAlphaComponent(0.5), dark: .white.withAlphaComponent(0.58)
+    )
+    /// A read topic, a step under its channel. Darker than the system's secondary grey in
+    /// light mode, which read as disabled on white.
+    static let readTopic = Platform.dynamic(
+        light: Platform.label.withAlphaComponent(0.62), dark: .white.withAlphaComponent(0.74)
+    )
+    /// The line a forum's topics hang from. The system's quaternary grey all but vanished
+    /// on white.
+    static let thread = Platform.dynamic(
+        light: Platform.label.withAlphaComponent(0.22), dark: .white.withAlphaComponent(0.2)
     )
 }
 
@@ -165,9 +181,16 @@ struct ChannelIcon: View {
     var restricted = false
     var size: CGFloat = 15
     var cutout: Color = Platform.grey(light: 0.95, dark: 0.11)
+    /// A topic promoted to sit among the channels: one conversation, not a channel.
+    var isTopic = false
+
+    private var symbol: String {
+        if isTopic { return "text.bubble" }
+        return isForum ? "bubble.left.and.text.bubble.right" : "number"
+    }
 
     var body: some View {
-        Image(systemName: isForum ? "bubble.left.and.text.bubble.right" : "number")
+        Image(systemName: symbol)
             .font(.system(size: size))
             .overlay(alignment: .topTrailing) {
                 if restricted {
@@ -186,8 +209,8 @@ struct ChannelIcon: View {
 struct LockMark: View {
     var body: some View {
         Image(systemName: "lock.fill")
-            .font(.system(size: 9))
-            .foregroundStyle(TextTone.tertiary)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(TextTone.secondary)
             .accessibilityLabel("Private")
     }
 }
