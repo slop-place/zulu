@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.1](https://github.com/slop-place/zulu/compare/zulu-v1.24.0...zulu-v1.24.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* stop Mac sidebar rows showing through the account footer ([#93](https://github.com/slop-place/zulu/issues/93)) ([51d0910](https://github.com/slop-place/zulu/commit/51d0910d7d974de82c1212197e06cbfa9c9d55df))
+
 ## [1.24.0](https://github.com/slop-place/zulu/compare/zulu-v1.23.6...zulu-v1.24.0) (2026-11-30)
 
 
