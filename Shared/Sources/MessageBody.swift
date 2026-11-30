@@ -17,6 +17,12 @@ struct MessageBody: View {
     @State private var emoji: [String: EmojiFrames]
 
     static let blockSpacing: CGFloat = 4
+    /// Extra leading on the Mac, whose 13pt body runs across the full window width.
+    #if os(macOS)
+    static let lineSpacing: CGFloat = 2
+    #else
+    static let lineSpacing: CGFloat = 0
+    #endif
 
     init(html: String) {
         self.init(blocks: ParsedMessages.blocks(from: html), contentKey: html)
@@ -132,6 +138,8 @@ struct TextRunView: View, Equatable {
     let emoji: [String: EmojiFrames]
     var emojiOnly = false
     @Environment(\.textScale) private var scale
+    /// Grows with Dynamic Type, so paragraphs stay apart at large sizes.
+    @ScaledMetric(relativeTo: .body) private var paragraphGap = MessageBody.blockSpacing
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.blocks == rhs.blocks && lhs.emoji == rhs.emoji && lhs.emojiOnly == rhs.emojiOnly
@@ -140,6 +148,7 @@ struct TextRunView: View, Equatable {
     var body: some View {
         merged
             .font(.scaled(emojiOnly ? .largeTitle : .body, by: scale))
+            .lineSpacing(MessageBody.lineSpacing * scale)
             .inlineHover()
             .textSelection(.enabled)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,7 +159,7 @@ struct TextRunView: View, Equatable {
         var result = Text("")
         for (index, block) in blocks.enumerated() {
             if index > 0 {
-                result = result + Text("\n") + Text("\n").font(.system(size: MessageBody.blockSpacing))
+                result = result + Text("\n") + Text("\n").font(.system(size: paragraphGap * scale))
             }
             switch block {
             case .paragraph(let spans):
@@ -239,6 +248,7 @@ struct BlockView: View, Equatable {
         case .paragraph(let spans):
             styled(spans)
                 .font(.scaled(emojiOnly ? .largeTitle : .body, by: scale))
+                .lineSpacing(MessageBody.lineSpacing * scale)
                 .inlineHover()
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -260,7 +270,7 @@ struct BlockView: View, Equatable {
                 }
                 ScrollView(.horizontal) {
                     Text(code)
-                        .font(.scaled(.footnote, by: scale, design: .monospaced))
+                        .font(.scaled(.callout, by: scale, design: .monospaced))
                         .textSelection(.enabled)
                         .padding(10)
                 }

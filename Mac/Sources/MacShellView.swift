@@ -66,7 +66,6 @@ struct MacShellView: View {
                         .navigationTitle(listTitle)
                         .navigationSubtitle(listSubtitle)
                         .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 440)
-                        .modifier(SidebarColumn())
                 } detail: {
                     MacDetailView()
                 }
@@ -75,13 +74,13 @@ struct MacShellView: View {
         .onChange(of: model.destination) { _, destination in
             guard let destination else { return }
             ui.remember(destination, in: section(for: destination))
-            // Recent lists conversations from every section, so what was opened from
-            // it is remembered there as well as where it lives.
-            if ui.section == .recent { ui.remember(destination, in: .recent) }
+            // Recent and All list conversations from every section, so what was opened
+            // from them is remembered there as well as where it lives.
+            if ui.section.spansSections { ui.remember(destination, in: ui.section) }
         }
         .onChange(of: ui.section) { _, section in
-            if section == .recent {
-                if let last = ui.lastDestination(in: .recent) { model.destination = last }
+            if section.spansSections {
+                if let last = ui.lastDestination(in: section) { model.destination = last }
                 return
             }
             guard model.destination.map(self.section(for:)) != section else { return }
@@ -106,7 +105,7 @@ struct MacShellView: View {
             model.pendingGroupToEdit = nil
         }
         .onChange(of: showsRecent, initial: true) {
-            if !showsRecent, ui.section == .recent { ui.section = .unfiled }
+            if !showsRecent, ui.section == .recent { ui.section = model.groups.first.map { .group($0.id) } ?? .unfiled }
         }
     }
 
@@ -204,18 +203,18 @@ struct MacShellView: View {
         HStack(spacing: 0) {
             MacRail()
             Divider()
+            list
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                list
                 Divider()
                 MacSidebarFooter()
             }
         }
-        .modifier(SidebarColumn())
     }
 
     /// The foldable's tabs, as a Mac draws a tab bar given the room: a sidebar of them,
-    /// each with what needs an answer counted beside it, and the account at its foot
-    /// where the foldable keeps Settings.
+    /// each with what needs an answer counted beside it.
     private var sections: some View {
         List(selection: sectionBinding) {
             if showsRecent {
@@ -234,7 +233,7 @@ struct MacShellView: View {
                     Label {
                         Text(group.name)
                     } icon: {
-                        MacGroupAvatar(name: group.name, icon: group.icon, size: 18, active: true)
+                        MacGroupAvatar(name: group.name, icon: group.icon, size: 18)
                     }
                     .badge(group.mentionCount)
                     .tag(SidebarSection.group(group.id))
@@ -265,18 +264,12 @@ struct MacShellView: View {
                 Label(model.groups.isEmpty ? "Channels" : "Unfiled", systemImage: "number")
                     .badge(model.unfiledMentionCount)
                     .tag(SidebarSection.unfiled)
+                Label("All Channels", systemImage: "square.grid.2x2")
+                    .tag(SidebarSection.all)
             }
         }
         .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
-        .modifier(SidebarColumn())
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                MacSidebarFooter()
-            }
-            .background(Platform.sidebar)
-        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { MacSidebarFooter() }
     }
 
     /// Clicking blank sidebar leaves the section as it was.
@@ -300,20 +293,24 @@ struct MacShellView: View {
                     ForEach(pinnedDMs) { dm in dmRow(dm) }
                 } header: { MacSidebarHeader(title: "Direct Messages") }
             }
-            // The column's navigation title does not render on macOS 26, so the section
-            // says what it is at the top of the list, the way Mail's sidebar does.
-            Section {
-                sectionRows
-            } header: { MacSidebarHeader(title: listTitle) }
+            if ui.section == .all {
+                allSections
+            } else {
+                Section { sectionRows }
+            }
             // A hidden channel someone mentioned you in, listed until the mention is read.
             if ui.section != .dms, ui.section != .recent, !mentionedHidden.isEmpty {
                 Section {
-                    ForEach(mentionedHidden) { channel in channelRow(channel) }
+                    ForEach(mentionedHidden) { channel in
+                        channelRow(channel, groupID: ui.section == .all ? channelGroups[channel.id] : currentGroupID)
+                    }
                 } header: { MacSidebarHeader(title: "Hidden") }
             }
         }
         .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
+        // The column's navigation title does not render on macOS 26, so the list says
+        // what it is at its top, the way Mail's sidebar does.
+        .safeAreaInset(edge: .top, spacing: 0) { listHeader }
         .toolbar {
             if ui.section == .dms {
                 ToolbarItem {
@@ -378,14 +375,7 @@ struct MacShellView: View {
             }
             ForEach(model.dms) { dm in dmRow(dm) }
         } else {
-            ForEach(entries) { entry in
-                switch entry {
-                case .promoted(let topic):
-                    promotedRow(topic)
-                case .channel(let channel):
-                    channelRow(channel)
-                }
-            }
+            ForEach(entries) { entry in entryRow(entry, groupID: currentGroupID) }
             .onMove { source, destination in
                 var ordered = entries
                 ordered.move(fromOffsets: source, toOffset: destination)
@@ -399,6 +389,88 @@ struct MacShellView: View {
             }
         }
     }
+
+    @ViewBuilder
+    private func entryRow(_ entry: SidebarEntry, groupID: String?) -> some View {
+        switch entry {
+        case .promoted(let topic):
+            promotedRow(topic, groupID: groupID)
+        case .channel(let channel):
+            channelRow(channel, groupID: groupID)
+        }
+    }
+
+    /// Every channel, each group as its own section in rail order, then the unfiled ones.
+    @ViewBuilder
+    private var allSections: some View {
+        let byGroup = Dictionary(grouping: entries) { groupID(of: $0, membership: channelGroups) }
+        ForEach(model.groups) { group in
+            if let rows = byGroup[group.id] {
+                Section {
+                    ForEach(rows) { entry in entryRow(entry, groupID: group.id) }
+                } header: { MacSidebarHeader(title: group.name) }
+            }
+        }
+        if let rows = byGroup[nil] {
+            Section {
+                ForEach(rows) { entry in entryRow(entry, groupID: nil) }
+            } header: { MacSidebarHeader(title: "Unfiled") }
+        }
+        if entries.isEmpty {
+            Text(emptyListMessage)
+                .font(.callout)
+                .foregroundStyle(TextTone.secondary)
+                .selectionDisabled()
+        }
+    }
+
+    /// Which group claims each channel, read once per pass rather than once per row.
+    private var channelGroups: [Int: String] {
+        var membership: [Int: String] = [:]
+        for group in model.groups {
+            for id in model.channelIDs(inGroup: group.id) { membership[id] = group.id }
+        }
+        return membership
+    }
+
+    private func groupID(of entry: SidebarEntry, membership: [Int: String]) -> String? {
+        switch entry {
+        case .channel(let channel): membership[channel.id]
+        case .promoted(let topic): topic.groupID
+        }
+    }
+
+    /// The section's name, and a menu for what is not on the rail.
+    private var listHeader: some View {
+        HStack {
+            Text(listTitle)
+                .font(Font.scaled(.headline, by: textScale))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Menu {
+                Toggle("All Channels", isOn: Binding(
+                    get: { ui.section == .all },
+                    set: { if $0 { ui.section = .all } }
+                ))
+                Divider()
+                Button("New Group…") { ui.showingNewGroup = true }
+                Button("Hidden Channels…") { ui.showingHidden = true }
+                Divider()
+                Button("Mark All as Read…") { ui.confirmingMarkAllRead = true }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+        }
+        .padding(.horizontal, Self.listHeaderInset)
+        .padding(.vertical, Self.listHeaderVerticalInset)
+    }
+
+    private static let listHeaderInset: CGFloat = 16
+    private static let listHeaderVerticalInset: CGFloat = 6
 
     /// The list writes straight into the model, so the rail, the menu bar and the quick
     /// switcher all move the same selection. Deselecting is ignored: an empty detail
@@ -414,10 +486,10 @@ struct MacShellView: View {
     /// say the channel's name — not a list to pick from first. The topic page is one
     /// click further: the "All topics" row underneath, or the toolbar of any topic in it.
     @ViewBuilder
-    private func channelRow(_ channel: ChannelSummary) -> some View {
+    private func channelRow(_ channel: ChannelSummary, groupID: String?) -> some View {
         if channel.rendersAsForum {
             DisclosureGroup(isExpanded: binding(forChannel: channel.id)) {
-                MacTopicRows(channel: channel, groupID: currentGroupID)
+                MacTopicRows(channel: channel, groupID: groupID)
             } label: {
                 MacSidebarRow(
                     title: channel.name,
@@ -429,11 +501,11 @@ struct MacShellView: View {
                 )
             }
             .tag(model.forumRowDestination(for: channel))
-            .contextMenu { channelMenu(channel) }
+            .contextMenu { channelMenu(channel, groupID: groupID) }
             // Collapsing a forum hides what was read, never what is waiting.
             if !expanded.contains(channel.id) {
                 ForEach(unreadTopics(in: channel)) { topic in
-                    MacTopicRow(topic: topic, channel: channel, groupID: currentGroupID)
+                    MacTopicRow(topic: topic, channel: channel, groupID: groupID)
                         .padding(.leading, Self.collapsedTopicIndent)
                         .moveDisabled(true)
                 }
@@ -448,7 +520,7 @@ struct MacShellView: View {
                 mentions: channel.rowMentionCount
             )
             .tag(AppModel.Destination.channel(channel.id))
-            .contextMenu { channelMenu(channel) }
+            .contextMenu { channelMenu(channel, groupID: groupID) }
         }
     }
 
@@ -462,7 +534,7 @@ struct MacShellView: View {
     }
 
     @ViewBuilder
-    private func channelMenu(_ channel: ChannelSummary) -> some View {
+    private func channelMenu(_ channel: ChannelSummary, groupID: String?) -> some View {
         Button("Mark as Read") { Task { await model.markChannelRead(channel.id) } }
             .disabled(channel.unreadCount == 0)
         if channel.rendersAsForum {
@@ -487,10 +559,10 @@ struct MacShellView: View {
         Divider()
         Menu("Move to Group") {
             Button("Unfiled") { model.moveChannel(channel.id, toGroup: nil) }
-                .disabled(currentGroupID == nil)
+                .disabled(groupID == nil)
             ForEach(model.groups) { group in
                 Button(group.name) { model.moveChannel(channel.id, toGroup: group.id) }
-                    .disabled(currentGroupID == group.id)
+                    .disabled(groupID == group.id)
             }
         }
         Picker("Show As", selection: Binding(
@@ -507,7 +579,7 @@ struct MacShellView: View {
     /// A promoted topic gets exactly the row a channel gets. It is a channel as far as
     /// the sidebar is concerned; its origin rides underneath because the name alone
     /// rarely says where it lives.
-    private func promotedRow(_ promoted: PromotedTopicSummary) -> some View {
+    private func promotedRow(_ promoted: PromotedTopicSummary, groupID: String?) -> some View {
         MacSidebarRow(
             title: promoted.displayName,
             subtitle: "#\(promoted.channelName)",
@@ -543,12 +615,12 @@ struct MacShellView: View {
                 Button("Unfiled") {
                     model.setGroup(nil, forPromotedTopic: promoted.topic, inChannel: promoted.channelID)
                 }
-                .disabled(currentGroupID == nil)
+                .disabled(groupID == nil)
                 ForEach(model.groups) { group in
                     Button(group.name) {
                         model.setGroup(group.id, forPromotedTopic: promoted.topic, inChannel: promoted.channelID)
                     }
-                    .disabled(currentGroupID == group.id)
+                    .disabled(groupID == group.id)
                 }
             }
         }
@@ -569,6 +641,7 @@ struct MacShellView: View {
         case .dms: "Direct Messages"
         case .unfiled: model.groups.isEmpty ? "Channels" : "Unfiled"
         case .group(let id): model.groups.first { $0.id == id }?.name ?? "Channels"
+        case .all: "All Channels"
         }
     }
 
@@ -586,6 +659,7 @@ struct MacShellView: View {
         switch ui.section {
         case .recent: model.allChannels.isEmpty ? "Syncing your channels…" : "Nothing has happened yet."
         case .group: "No channels in this group yet. Right-click its icon on the rail to edit it."
+        case .all: model.allChannels.isEmpty ? "Syncing your channels…" : "No channels yet."
         case .unfiled: model.allChannels.isEmpty ? "Syncing your channels…" : "Every channel is filed into a group."
         case .dms: ""
         }
@@ -611,6 +685,7 @@ struct MacShellView: View {
         case .recent: .recent
         case .dms: .nothing
         case .unfiled, .group: .channels(SidebarScope(group: currentGroupID))
+        case .all: .channels(.everything)
         }
     }
 
@@ -808,10 +883,12 @@ private struct MacTopicRows: View {
                     Button {
                         model.destination = .channel(channel.id)
                     } label: {
-                        Text("All \(topics.count) topics…")
+                        Text("All Topics")
                             .font(.scaled(.callout, by: scale))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(TextTone.tertiary)
                             .padding(.leading, MacSidebarRow.nestedTitleInset)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .selectionDisabled()
@@ -843,10 +920,47 @@ private struct MacTopicRows: View {
     }
 }
 
+// MARK: - Footer
+
+/// Who is signed in and whether the connection is live, with the account's actions, at
+/// the bottom of the sidebar.
+struct MacSidebarFooter: View {
+    @Environment(MacUIState.self) private var ui
+
+    private static let horizontalPadding: CGFloat = 12
+    private static let verticalPadding: CGFloat = 10
+
+    var body: some View {
+        Menu {
+            Button("Mark All as Read…") { ui.confirmingMarkAllRead = true }
+            Divider()
+            Button("Hidden Channels…") { ui.showingHidden = true }
+            SettingsLink { Text("Settings…") }
+            Divider()
+            Button("Sign Out…") { ui.confirmingSignOut = true }
+        } label: {
+            HStack {
+                AccountSummary()
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption)
+                    .foregroundStyle(TextTone.tertiary)
+            }
+            .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .help("Account and settings")
+        .padding(.horizontal, Self.horizontalPadding)
+        .padding(.vertical, Self.verticalPadding)
+    }
+}
+
 // MARK: - Rail
 
-/// Direct messages, then the groups, then whatever is unfiled, then a plus — the same
-/// order the phone's rail has, drawn narrower.
+/// Recent, direct messages, the groups, then whatever is unfiled, inside the sidebar's
+/// glass. New groups and All Channels live in the list header's menu.
 struct MacRail: View {
     @Environment(AppModel.self) private var model
     @Environment(MacUIState.self) private var ui
@@ -854,11 +968,15 @@ struct MacRail: View {
     @AppStorage(MacSidebarSettings.showsRecentKey) private var showsRecent = true
 
     static let width: CGFloat = 64
-    private static let bubbleSize: CGFloat = 40
+    private static let bubbleSize = iconSize
+    private static let dropOutlineWidth: CGFloat = 2
+    private static let dividerWidth: CGFloat = 24
+    /// The highlight around each icon already separates them.
+    private static let itemSpacing: CGFloat = 2
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
+            VStack(spacing: Self.itemSpacing) {
                 if showsRecent {
                     railButton(
                         active: ui.section == .recent,
@@ -892,21 +1010,22 @@ struct MacRail: View {
 
                 ForEach(unreadDMs) { dm in dmBubble(dm) }
 
-                Divider().frame(width: 26)
+                Divider().frame(width: Self.dividerWidth)
 
                 ForEach(Array(model.groups.enumerated()), id: \.element.id) { index, group in
                     railButton(
                         active: ui.section == .group(group.id),
                         unread: group.unreadCount > 0,
-                        mentions: group.mentionCount
+                        mentions: group.mentionCount,
+                        count: group.unreadCount
                     ) {
                         ui.section = .group(group.id)
                     } label: {
-                        MacGroupAvatar(name: group.name, icon: group.icon, active: ui.section == .group(group.id))
+                        MacGroupAvatar(name: group.name, icon: group.icon, size: Self.iconSize)
                     }
                     .help(index < 7 ? "\(group.name)  ⌘\(index + 3)" : group.name)
                     .draggable(group.id) {
-                        MacGroupAvatar(name: group.name, icon: group.icon)
+                        MacGroupAvatar(name: group.name, icon: group.icon, size: Self.iconSize)
                     }
                     .dropDestination(for: String.self) { ids, _ in
                         guard let id = ids.first else { return false }
@@ -921,8 +1040,9 @@ struct MacRail: View {
                     }
                     .overlay {
                         if dropTarget == group.id {
-                            RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor, lineWidth: 2)
-                                .frame(width: 44, height: 44)
+                            RoundedRectangle(cornerRadius: Self.highlightCornerRadius)
+                                .stroke(Color.accentColor, lineWidth: Self.dropOutlineWidth)
+                                .frame(width: Self.highlightSize, height: Self.highlightSize)
                         }
                     }
                     .contextMenu {
@@ -935,7 +1055,7 @@ struct MacRail: View {
                     }
                 }
 
-                if !model.groups.isEmpty { Divider().frame(width: 26) }
+                if !model.groups.isEmpty { Divider().frame(width: Self.dividerWidth) }
 
                 railButton(
                     active: ui.section == .unfiled,
@@ -947,23 +1067,15 @@ struct MacRail: View {
                     MacRailIcon(systemImage: "number", active: ui.section == .unfiled)
                 }
                 .help((model.groups.isEmpty ? "Channels" : "Unfiled Channels") + "  ⌘2")
-
-                railButton(active: false, unread: false, mentions: 0) {
-                    ui.showingNewGroup = true
-                } label: {
-                    MacRailIcon(systemImage: "plus")
-                }
-                .help("New Group  ⇧⌘G")
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, Self.verticalPadding)
             .frame(maxWidth: .infinity)
         }
-        // The scroll view clips to its content, and a mention badge hangs off the
-        // corner of a button on purpose; without this the count is cut in half.
+        // The scroll view clips to its content, and a badge hangs off the corner of a
+        // button on purpose; without this the count is cut in half.
         .scrollClipDisabled()
         .frame(width: Self.width)
         .scrollIndicators(.never)
-        .background(.quaternary.opacity(0.35))
     }
 
     private var unreadDMs: [DMSummary] {
@@ -991,42 +1103,83 @@ struct MacRail: View {
         }
     }
 
-    /// Unread is a pill on the rail's edge; a count only appears when something actually
-    /// needs an answer. A number for every unread message turns the rail into noise.
+    /// The selected item sits on a soft highlight, the way a selected sidebar row does.
+    /// A badge counts mentions in red and other unread messages in grey; a section that
+    /// cannot count its unread messages shows a grey dot.
     private func railButton<Face: View>(
         active: Bool,
         unread: Bool,
         mentions: Int,
+        count: Int = 0,
         action: @escaping () -> Void,
         @ViewBuilder label: () -> Face
     ) -> some View {
         Button(action: action) {
             label()
-                .frame(width: 40, height: 40)
-                .overlay(alignment: .bottomTrailing) {
-                    if mentions > 0 {
-                        Text(mentions > 99 ? "99+" : "\(mentions)")
-                            .font(.system(size: 9, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 4)
-                            .padding(.vertical, 1)
-                            .background(.red, in: Capsule())
-                            .fixedSize()
-                            .offset(x: 4, y: 3)
-                    }
+                .frame(width: Self.iconSize, height: Self.iconSize)
+                .overlay(alignment: .topTrailing) {
+                    RailBadge(mentions: mentions, count: count, unread: unread)
+                        .offset(x: Self.badgeOffset, y: -Self.badgeOffset)
                 }
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(.primary)
-                        .frame(width: 3, height: active ? 22 : (unread ? 8 : 0))
-                        .offset(x: -12)
-                }
+                .frame(width: Self.highlightSize, height: Self.highlightSize)
+                .background(
+                    Color.primary.opacity(active ? Self.highlightOpacity : 0),
+                    in: RoundedRectangle(cornerRadius: Self.highlightCornerRadius)
+                )
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .animation(.snappy(duration: 0.18), value: active)
-        .animation(.snappy(duration: 0.18), value: unread)
+        .animation(.snappy(duration: Self.animationDuration), value: active)
+    }
+
+    static let iconSize: CGFloat = 40
+    private static let highlightSize: CGFloat = 50
+    private static let highlightCornerRadius: CGFloat = 12
+    private static let highlightOpacity = 0.12
+    private static let badgeOffset: CGFloat = 5
+    private static let verticalPadding: CGFloat = 8
+    private static let animationDuration = 0.15
+}
+
+private struct RailBadge: View {
+    let mentions: Int
+    let count: Int
+    let unread: Bool
+
+    private static let maxShown = 99
+    private static let dotSize: CGFloat = 8
+    private static let fontSize: CGFloat = 9
+    private static let horizontalPadding: CGFloat = 4
+    private static let verticalPadding: CGFloat = 1
+
+    var body: some View {
+        if mentions > 0 {
+            label(mentions, fill: .red)
+        } else if count > 0 {
+            label(count, fill: .gray)
+        } else if unread {
+            Circle().fill(.gray).frame(width: Self.dotSize, height: Self.dotSize)
+        }
+    }
+
+    private func label(_ value: Int, fill: Color) -> some View {
+        Text(value > Self.maxShown ? "\(Self.maxShown)+" : "\(value)")
+            .font(.system(size: Self.fontSize, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .padding(.horizontal, Self.horizontalPadding)
+            .padding(.vertical, Self.verticalPadding)
+            .background(fill, in: Capsule())
+            .fixedSize()
+    }
+}
+
+/// One fixed rounded square for every rail item, so selection never changes an icon's shape.
+private enum RailIconShape {
+    static let cornerRatio: CGFloat = 0.28
+
+    static func shape(size: CGFloat) -> RoundedRectangle {
+        RoundedRectangle(cornerRadius: size * cornerRatio)
     }
 }
 
@@ -1034,115 +1187,45 @@ struct MacRailIcon: View {
     let systemImage: String
     var active = false
 
+    private static let glyphSize: CGFloat = 17
+
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(active ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-            .frame(width: 40, height: 40)
-            .background(
-                active ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary),
-                in: RoundedRectangle(cornerRadius: active ? 12 : 20)
-            )
+            .font(.system(size: Self.glyphSize, weight: .medium))
+            .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .frame(width: MacRail.iconSize, height: MacRail.iconSize)
+            .background(.quaternary, in: RailIconShape.shape(size: MacRail.iconSize))
     }
 }
 
-/// The rail bubble for a group: its icon, or its initials when it has none.
+/// A group's mark: its icon, or its initials when it has none.
 struct MacGroupAvatar: View {
     let name: String
     let icon: Data?
-    var size: CGFloat = 40
-    var active = false
+    var size: CGFloat = MacRail.iconSize
+
+    private static let initialsScale: CGFloat = 0.36
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: active ? size * 0.3 : size * 0.5)
         Group {
             if let icon, let image = Platform.image(from: icon) {
                 image.resizable().scaledToFill()
             } else {
                 Text(initials)
-                    .font(.system(size: size * 0.32, weight: .bold))
-                    .foregroundStyle(active ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .font(.system(size: size * Self.initialsScale, weight: .bold))
+                    .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(active ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary))
+                    .background(.quaternary)
             }
         }
         .frame(width: size, height: size)
-        .clipShape(shape)
-        .overlay {
-            if active && icon != nil { shape.stroke(Color.accentColor, lineWidth: 2) }
-        }
+        .clipShape(RailIconShape.shape(size: size))
     }
 
     private var initials: String {
         let words = name.split(separator: " ").prefix(2)
         let letters = words.compactMap(\.first).map(String.init)
         return letters.isEmpty ? "?" : letters.joined().uppercased()
-    }
-}
-
-// MARK: - Footer
-
-/// Who is signed in and whether the queue is live, at the bottom of the sidebar where
-/// every Mac chat client keeps it.
-struct MacSidebarFooter: View {
-    @Environment(AppModel.self) private var model
-    @Environment(MacUIState.self) private var ui
-
-    var body: some View {
-        HStack(spacing: 8) {
-            SenderAvatar(name: selfName, userID: model.selfUserID, size: 26)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(selfName).font(.callout.weight(.medium)).lineLimit(1)
-                HStack(spacing: 4) {
-                    SyncDot(status: model.status)
-                    Text(statusLabel).font(.caption).foregroundStyle(TextTone.secondary).lineLimit(1)
-                }
-            }
-            Spacer(minLength: 4)
-            Menu {
-                Button("Mark All as Read…") { ui.confirmingMarkAllRead = true }
-                Divider()
-                Button("Hidden Channels…") { ui.showingHidden = true }
-                SettingsLink { Text("Settings…") }
-                Divider()
-                Button("Sign Out…") { ui.confirmingSignOut = true }
-            } label: {
-                Image(systemName: "gearshape")
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Account and settings")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-    }
-
-    private var selfName: String {
-        model.selfUserID.flatMap { model.users[$0]?.fullName } ?? model.account?.email ?? "You"
-    }
-
-    private var statusLabel: String {
-        switch model.status {
-        case .live: model.account?.realmURL.host() ?? "Connected"
-        case .connecting: "Connecting…"
-        case .failed(let message): message
-        case .idle: "Not connected"
-        }
-    }
-}
-
-/// A sidebar column a step lighter than the conversation, as Mail and Messages draw it, with a hairline where it ends.
-private struct SidebarColumn: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            // Under the title bar too: the column's own vibrancy would otherwise show
-            // through as grey.
-            .background(Platform.sidebar.ignoresSafeArea())
-            // The canvas behind the columns hides the split view's own divider.
-            .overlay(alignment: .trailing) {
-                HStack(spacing: 0) { Divider() }.ignoresSafeArea()
-            }
     }
 }
 

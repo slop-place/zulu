@@ -51,7 +51,7 @@ struct RootView: View {
         case .signedOut:
             SignInView()
         case .signedIn:
-            ShellChooser().attachmentPreviews()
+            NativeShellView().attachmentPreviews()
         }
     }
 }

@@ -1,20 +1,50 @@
 import SwiftUI
 import ZuluStore
 
+/// The day and unread dividers above a message. A message that starts a day and is also
+/// the first unread gets one divider carrying both labels, not two stacked rules.
+struct ConversationDivider: View {
+    let date: Date?
+    let unread: Bool
+
+    /// The same on both platforms, so a divider sits the same distance from the message above.
+    static let topSpacing: CGFloat = 16
+
+    var body: some View {
+        if let date {
+            DayDivider(date: date, unread: unread)
+        } else if unread {
+            UnreadDivider()
+        }
+    }
+}
+
+private enum DividerStyle {
+    static let spacing: CGFloat = 8
+    static let unreadLine = Color.red.opacity(0.5)
+}
+
 struct UnreadDivider: View {
+    var body: some View {
+        HStack(spacing: DividerStyle.spacing) {
+            Rectangle().fill(DividerStyle.unreadLine).frame(height: 1)
+            UnreadLabel()
+            Rectangle().fill(DividerStyle.unreadLine).frame(height: 1)
+        }
+    }
+}
+
+private struct UnreadLabel: View {
     @Environment(\.textScale) private var scale
 
     var body: some View {
-        HStack(spacing: 8) {
-            Rectangle().fill(.red.opacity(0.5)).frame(height: 1)
-            Text("Unread").font(.scaled(.caption, by: scale).weight(.semibold)).foregroundStyle(.red).fixedSize()
-            Rectangle().fill(.red.opacity(0.5)).frame(height: 1)
-        }
+        Text("Unread").font(.scaled(.caption, by: scale).weight(.semibold)).foregroundStyle(.red).fixedSize()
     }
 }
 
 struct DayDivider: View {
     let date: Date
+    var unread = false
     @Environment(\.textScale) private var scale
 
     private var label: String {
@@ -28,10 +58,11 @@ struct DayDivider: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DividerStyle.spacing) {
             Rectangle().fill(.separator).frame(height: 1)
             Text(label).font(.scaled(.caption, by: scale).weight(.semibold)).foregroundStyle(TextTone.secondary).fixedSize()
-            Rectangle().fill(.separator).frame(height: 1)
+            if unread { UnreadLabel() }
+            Rectangle().fill(unread ? AnyShapeStyle(DividerStyle.unreadLine) : AnyShapeStyle(.separator)).frame(height: 1)
         }
     }
 }
@@ -83,9 +114,18 @@ struct MessageHeader<Trailing: View>: View {
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.textScale) private var scale
 
+    /// The Mac's subheadline is two points under its 13pt body, which made names read as captions.
+    private static var nameStyle: Font.TextStyle {
+        #if os(macOS)
+        .body
+        #else
+        .subheadline
+        #endif
+    }
+
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(name).font(.scaled(.subheadline, by: scale).weight(.semibold)).lineLimit(1)
+            Text(name).font(.scaled(Self.nameStyle, by: scale).weight(.semibold)).lineLimit(1)
             Text(date, format: .dateTime.hour().minute())
                 .font(.scaled(.caption, by: scale)).foregroundStyle(TextTone.tertiary)
                 .fixedSize()

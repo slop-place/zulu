@@ -14,8 +14,11 @@ struct EmptyStateView: View {
     }
 }
 
+
 struct SyncDot: View {
     let status: SyncStatus
+
+    private static let size: CGFloat = 7
 
     private var tint: Color {
         switch status {
@@ -29,7 +32,7 @@ struct SyncDot: View {
     var body: some View {
         Circle()
             .fill(tint)
-            .frame(width: 7, height: 7)
+            .frame(width: Self.size, height: Self.size)
             .help(label)
     }
 
@@ -37,6 +40,39 @@ struct SyncDot: View {
         switch status {
         case .live: "Connected"
         case .connecting: "Connecting"
+        case .failed(let message): message
+        case .idle: "Not connected"
+        }
+    }
+}
+
+/// Who is signed in and whether the connection is live: the Mac sidebar's footer and the
+/// top of the phone's Settings.
+struct AccountSummary: View {
+    var avatarSize: CGFloat = 26
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 8) {
+            SenderAvatar(name: name, userID: model.selfUserID, size: avatarSize)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.callout.weight(.medium)).lineLimit(1)
+                HStack(spacing: 4) {
+                    SyncDot(status: model.status)
+                    Text(statusLabel).font(.caption).foregroundStyle(TextTone.secondary).lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private var name: String {
+        model.selfUserID.flatMap { model.users[$0]?.fullName } ?? model.account?.email ?? "You"
+    }
+
+    private var statusLabel: String {
+        switch model.status {
+        case .live: model.account?.realmURL.host() ?? "Connected"
+        case .connecting: "Connecting…"
         case .failed(let message): message
         case .idle: "Not connected"
         }

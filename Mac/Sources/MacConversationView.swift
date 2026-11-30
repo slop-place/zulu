@@ -19,12 +19,15 @@ struct MacConversationView: View {
     /// Observed rather than read, so the bell changes the moment the topic is muted —
     /// from here, the menu bar, or another device.
     @State private var mutedTopics: [MutedTopicRecord] = []
+    /// How much of the history the typing line and composer cover.
+    @State private var barHeight: CGFloat = 0
 
     var body: some View {
         Group {
             if let loader, loader.isReady {
                 MacConversationHistory(
                     source: source, loader: loader, readTracker: readTracker, title: title,
+                    bottomInset: barHeight,
                     returnToNewest: {
                         let reopened = replaceLoader(at: nil, opensAtNewest: true)
                         Task { await reopened.start() }
@@ -35,13 +38,17 @@ struct MacConversationView: View {
                 DelayedProgressView()
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        // Over the history rather than beside it, so messages scroll under the typing
+        // line and fade out instead of stopping at a hard edge.
+        .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
                 TypingIndicatorView(source: source)
                 MacComposerBar(source: source, placeholder: placeholder)
             }
-            // Behind the typing line too, or history scrolled under it shows through.
-            .background(Platform.canvas)
+            .background {
+                LinearGradient(colors: [MacSurface.content.opacity(0), MacSurface.content], startPoint: .top, endPoint: .center)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
         }
         .macAutocompleteBox()
         .overlay {
@@ -71,9 +78,7 @@ struct MacConversationView: View {
             return true
         } isTargeted: { dropTargeted = $0 }
         .navigationTitle(title)
-        .navigationSubtitle(subtitle)
-        // Without a background the title sits directly on top of the newest message.
-        .toolbarBackground(.visible, for: .windowToolbar)
+        .navigationSubtitle(connectionStatus ?? subtitle)
         .toolbar {
             // With three columns the window's title is the list's; the conversation
             // names itself above its own column instead.
@@ -201,6 +206,16 @@ struct MacConversationView: View {
         }
     }
 
+    /// Replaces the subtitle only while the queue is not live.
+    private var connectionStatus: String? {
+        switch model.status {
+        case .live: nil
+        case .connecting: "Connecting…"
+        case .failed: "Offline"
+        case .idle: "Not connected"
+        }
+    }
+
     private var placeholder: String {
         switch source {
         case .topic(_, let name, _): "Message \(name.isEmpty ? "general chat" : name)"
@@ -287,6 +302,8 @@ private struct MacConversationHistory: View {
     let loader: MessageHistoryLoader
     let readTracker: ReadTracker?
     let title: String
+    /// The composer covering the bottom of the list.
+    let bottomInset: CGFloat
     /// Leaves older history shown apart from the newest messages for the newest ones.
     let returnToNewest: () -> Void
 
@@ -298,6 +315,8 @@ private struct MacConversationHistory: View {
     @Environment(\.textScale) private var textScale
     @State private var scroll = MacConversationScroll()
 
+    private static let jumpButtonMargin: CGFloat = 12
+
     var body: some View {
         MacConversationTable(
             rows: rows,
@@ -307,7 +326,8 @@ private struct MacConversationHistory: View {
             ),
             scroll: scroll,
             loader: loader,
-            readTracker: readTracker
+            readTracker: readTracker,
+            bottomInset: bottomInset
         )
         // The bottom of older history shown apart from the newest messages is not the
         // live edge: below it are messages the reader has not seen.
@@ -335,7 +355,7 @@ private struct MacConversationHistory: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 20)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, Self.jumpButtonMargin + bottomInset)
                     .transition(.scale.combined(with: .opacity))
                     .help("Jump to newest")
                 }

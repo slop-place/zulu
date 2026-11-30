@@ -76,6 +76,7 @@ struct MacCommands: Commands {
                 .keyboardShortcut("1")
             Button(model.groups.isEmpty ? "Channels" : "Unfiled Channels") { ui.section = .unfiled }
                 .keyboardShortcut("2")
+            Button("All Channels") { ui.section = .all }
 
             // ⌘3 through ⌘9 follow the rail's order, the way Slack numbers workspaces.
             ForEach(Array(model.groups.prefix(7).enumerated()), id: \.element.id) { index, group in

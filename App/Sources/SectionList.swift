@@ -64,6 +64,8 @@ struct SectionList: View {
     /// back when it is shown again, the way a tab keeps its own.
     @State private var scroll = ScrollPosition(edge: .top)
     @State private var scrolledTo: [ShellSection: CGFloat] = [:]
+    /// Groups folded to their header in All Channels.
+    @State private var collapsedGroups: Set<String> = []
 
     var body: some View {
         ScrollView {
@@ -82,21 +84,17 @@ struct SectionList: View {
                     }
                 } else if section == .dms {
                     ForEach(model.dms) { dm in dmRow(dm) }
-                } else {
-                    ForEach(sidebarEntries) { entry in
-                        switch entry {
-                        case .promoted(let promoted):
-                            promotedRow(promoted)
-                        case .channel(let channel):
-                            VStack(alignment: .leading, spacing: 0) {
-                                channelRow(channel)
-                                if channel.rendersAsForum {
-                                    topicBranch(under: channel)
-                                }
-                            }
-                            .padding(.bottom, 6)
-                        }
+                } else if section == .all {
+                    ForEach(entriesByGroup) { block in groupBlock(block) }
+                    if visibleChannels.isEmpty {
+                        Text(emptyListMessage)
+                            .font(.footnote)
+                            .foregroundStyle(TextTone.secondary)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 12)
                     }
+                } else {
+                    entryList(sidebarEntries, groupID: section.groupID)
                     if visibleChannels.isEmpty {
                         Text(emptyListMessage)
                             .font(.footnote)
@@ -174,6 +172,105 @@ struct SectionList: View {
         SidebarEntry.merged(channels: visibleChannels, promoted: feed.rows.promoted)
     }
 
+    @ViewBuilder
+    private func entryRow(_ entry: SidebarEntry, groupID: String?) -> some View {
+        switch entry {
+        case .promoted(let promoted):
+            promotedRow(promoted)
+        case .channel(let channel):
+            VStack(alignment: .leading, spacing: 0) {
+                channelRow(channel)
+                if channel.rendersAsForum {
+                    topicBranch(under: channel, groupID: groupID)
+                }
+            }
+        }
+    }
+
+    /// Rows with a hairline between each, inset to the names, so one channel's topics do
+    /// not run into the next channel.
+    private func entryList(_ entries: [SidebarEntry], groupID: String?) -> some View {
+        ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+            if index > 0 {
+                Divider()
+                    .padding(.leading, Self.rowPadding + Self.titleInset)
+                    .padding(.vertical, Self.separatorSpacing)
+            }
+            entryRow(entry, groupID: groupID)
+        }
+    }
+
+    /// One group's part of All Channels. `id` is nil for the channels in no group.
+    private struct EntryBlock: Identifiable {
+        let id: String?
+        let name: String
+        let entries: [SidebarEntry]
+
+        var unreadCount: Int { entries.reduce(0) { $0 + $1.unreadCount } }
+        var mentionCount: Int { entries.reduce(0) { $0 + $1.mentionCount } }
+    }
+
+    /// Every group in the user's order, then the channels in none of them.
+    private var entriesByGroup: [EntryBlock] {
+        var remaining = sidebarEntries
+        var blocks: [EntryBlock] = []
+        for group in model.groups {
+            let members = Set(model.channelIDs(inGroup: group.id))
+            let isMember: (SidebarEntry) -> Bool = { entry in
+                switch entry {
+                case .channel(let channel): members.contains(channel.id)
+                case .promoted(let promoted): promoted.groupID == group.id
+                }
+            }
+            let entries = remaining.filter(isMember)
+            remaining.removeAll(where: isMember)
+            if !entries.isEmpty { blocks.append(EntryBlock(id: group.id, name: group.name, entries: entries)) }
+        }
+        if !remaining.isEmpty {
+            blocks.append(EntryBlock(id: nil, name: model.groups.isEmpty ? "Channels" : "Ungrouped", entries: remaining))
+        }
+        return blocks
+    }
+
+    private func groupBlock(_ block: EntryBlock) -> some View {
+        let key = block.id ?? Self.ungroupedKey
+        let isCollapsed = collapsedGroups.contains(key)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(.snappy) {
+                    if isCollapsed { collapsedGroups.remove(key) } else { collapsedGroups.insert(key) }
+                }
+            } label: {
+                HStack(spacing: Self.rowSpacing) {
+                    Text(block.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(TextTone.secondary)
+                    Spacer(minLength: 4)
+                    if isCollapsed {
+                        if block.mentionCount > 0 {
+                            Badge(count: block.mentionCount, mention: true)
+                        } else if block.unreadCount > 0 {
+                            UnreadCount(count: block.unreadCount)
+                        }
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(TextTone.tertiary)
+                        .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                }
+                .padding(.horizontal, Self.rowPadding)
+                .padding(.top, Self.groupHeaderTopPadding)
+                .frame(minHeight: Self.rowMinHeight)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
+            if !isCollapsed {
+                entryList(block.entries, groupID: block.id)
+            }
+        }
+    }
+
     private var visibleChannels: [ChannelSummary] { feed.rows.channels }
     private var recentEntries: [RecentEntry] { feed.recent }
     /// Hidden channels with a mention waiting, surfaced so the rail's count can be answered.
@@ -193,7 +290,7 @@ struct SectionList: View {
                 VStack(alignment: .leading, spacing: 0) {
                     channelRow(channel)
                     if channel.rendersAsForum {
-                        topicBranch(under: channel)
+                        topicBranch(under: channel, groupID: section.groupID)
                     }
                 }
                 .padding(.bottom, 6)
@@ -227,13 +324,13 @@ struct SectionList: View {
         return Button {
             open(destination)
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: Self.rowSpacing) {
                 UnreadDot(visible: channel.rowUnreadCount > 0)
                 ChannelIcon(
                     isForum: channel.rendersAsForum, size: 15
                 )
                 .foregroundStyle(channel.rowUnreadCount > 0 ? SidebarTone.unread : SidebarTone.readIcon)
-                .frame(width: 22, alignment: .center)
+                .frame(width: Self.iconSlotWidth, alignment: .center)
                 Text(channel.name)
                     .font(.callout.weight(channel.rowUnreadCount > 0 ? .semibold : .medium))
                     .foregroundStyle(channel.rowUnreadCount > 0 ? SidebarTone.unread : SidebarTone.readTitle)
@@ -245,11 +342,11 @@ struct SectionList: View {
                 }
                 Badge(count: channel.rowMentionCount, mention: true)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, Self.rowPadding)
             .frame(minHeight: Self.rowMinHeight)
             .background(
                 model.destination == destination ? Color(.tertiarySystemFill) : .clear,
-                in: RoundedRectangle(cornerRadius: 7)
+                in: RoundedRectangle(cornerRadius: Self.rowCornerRadius)
             )
             .contentShape(.rect)
         }
@@ -297,54 +394,70 @@ struct SectionList: View {
     /// A forum channel's live conversations, hung under it so a topic is one tap away
     /// instead of two. Only the few most recent, or the sidebar becomes the conversation
     /// list.
-    ///
-    /// One quiet rule down the side rather than an elbow per row: at this density the
-    /// brackets drew more attention than the names they were pointing at.
     @ViewBuilder
-    private func topicBranch(under channel: ChannelSummary) -> some View {
+    private func topicBranch(under channel: ChannelSummary, groupID: String?) -> some View {
         // The channel's own row is general chat, so it is not listed again here.
         let generalChat = channel.generalChatName
         let topics = (model.recentTopics[channel.id] ?? []).filter { $0.name != generalChat }
         if !topics.isEmpty {
-            HStack(alignment: .top, spacing: 0) {
-                Rectangle()
-                    .fill(.quaternary)
-                    .frame(width: 1)
-                    .padding(.leading, 18)
-                    .padding(.trailing, 12)
-
+            VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(topics) { topic in
-                        topicRow(topic, in: channel)
+                        topicRow(topic, in: channel, groupID: groupID)
                     }
-                    Button {
-                        open(.channel(channel.id))
-                    } label: {
-                        Text("All topics…")
-                            .font(.subheadline)
-                            .foregroundStyle(Color.accentColor)
-                            .padding(.leading, Self.topicTitleInset)
-                            .frame(maxWidth: .infinity, minHeight: Self.rowMinHeight, alignment: .leading)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
                 }
+                // A thread down from the channel's icon, so its topics read as hanging off it.
+                .background(alignment: .topLeading) {
+                    Capsule()
+                        .fill(.quaternary)
+                        .frame(width: Self.threadWidth)
+                        .padding(.vertical, Self.threadInset)
+                        .offset(x: Self.threadCenter - Self.threadWidth / 2)
+                }
+                Button {
+                    open(.channel(channel.id))
+                } label: {
+                    HStack(spacing: Self.allTopicsChevronSpacing) {
+                        Text("All topics")
+                        Image(systemName: "chevron.right")
+                            .imageScale(.small)
+                    }
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(TextTone.tertiary)
+                    .padding(.leading, Self.rowPadding + Self.titleInset)
+                    .frame(maxWidth: .infinity, minHeight: Self.allTopicsMinHeight, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.trailing, 8)
         }
     }
 
     /// The system's smallest comfortable tap target, for every row in the channel list.
     private static let rowMinHeight: CGFloat = 44
-    private static let topicRowPadding: CGFloat = 8
-    private static let topicDotSpacing: CGFloat = 6
+    private static let groupHeaderTopPadding: CGFloat = 8
+    private static let separatorSpacing: CGFloat = 4
+    private static let ungroupedKey = ""
+    /// A trailing link under a forum's topics, kept short so it reads as part of the forum.
+    private static let allTopicsMinHeight: CGFloat = 34
+    private static let allTopicsChevronSpacing: CGFloat = 3
+    private static let rowPadding: CGFloat = 8
+    private static let rowSpacing: CGFloat = 7
+    private static let iconSlotWidth: CGFloat = 22
+    private static let rowCornerRadius: CGFloat = 7
     private static let topicRowVerticalPadding: CGFloat = 6
     /// Centres the unread dot on the first line's lowercase letters rather than its baseline.
     private static let dotBaselineDrop: CGFloat = 4
-    /// Where a topic row's title starts, past its padding and the unread dot's slot.
-    private static let topicTitleInset = topicRowPadding + UnreadDot.size + topicDotSpacing
+    /// Where a row's title starts past its padding, so topic names line up under the channel's.
+    private static let titleInset = UnreadDot.size + rowSpacing + iconSlotWidth + rowSpacing
+    /// Shorter than a channel's row, so a channel's topics sit together under it.
+    private static let topicRowMinHeight: CGFloat = 36
+    private static let threadWidth: CGFloat = 2
+    private static let threadInset: CGFloat = 6
+    /// The middle of the channel icon's column, where the thread runs.
+    private static let threadCenter = rowPadding + UnreadDot.size + rowSpacing + iconSlotWidth / 2
 
-    private func topicRow(_ topic: TopicSummary, in channel: ChannelSummary) -> some View {
+    private func topicRow(_ topic: TopicSummary, in channel: ChannelSummary, groupID: String?) -> some View {
         let destination = AppModel.Destination.topic(
             channelID: channel.id, name: topic.name, channelName: channel.name
         )
@@ -354,8 +467,10 @@ struct SectionList: View {
             // meant the back gesture landed on a topic list nobody asked for.
             open(destination)
         } label: {
-            HStack(alignment: .firstTextBaseline, spacing: Self.topicDotSpacing) {
+            HStack(alignment: .firstTextBaseline, spacing: Self.rowSpacing) {
+                // Unread sits on the thread, in the column of the channel's icon.
                 UnreadDot(visible: topic.unreadCount > 0)
+                    .frame(width: Self.iconSlotWidth)
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + Self.dotBaselineDrop }
                 Text(topic.name.isEmpty ? "general chat" : topic.name)
                     .font(.subheadline.weight(topic.unreadCount > 0 ? .semibold : .regular))
@@ -363,12 +478,13 @@ struct SectionList: View {
                     .lineLimit(2)
                 Spacer(minLength: 4)
             }
-            .padding(.horizontal, Self.topicRowPadding)
+            .padding(.leading, Self.rowPadding + UnreadDot.size + Self.rowSpacing)
+            .padding(.trailing, Self.rowPadding)
             .padding(.vertical, Self.topicRowVerticalPadding)
-            .frame(minHeight: Self.rowMinHeight)
+            .frame(minHeight: Self.topicRowMinHeight)
             .background(
                 isOpen ? Color(.tertiarySystemFill) : .clear,
-                in: RoundedRectangle(cornerRadius: 6)
+                in: RoundedRectangle(cornerRadius: Self.rowCornerRadius)
             )
             .contentShape(.rect)
         }
@@ -379,7 +495,7 @@ struct SectionList: View {
             }
             // Lands in the group the list is showing, rather than always in the unfiled pile.
             Button("Promote to sidebar", systemImage: "arrow.up.left") {
-                model.promote(topic: topic.name, inChannel: channel.id, toGroup: section.groupID)
+                model.promote(topic: topic.name, inChannel: channel.id, toGroup: groupID)
             }
             NotificationLevelMenu.topic(topic.name, inChannel: channel.id, model: model)
         }
@@ -398,13 +514,13 @@ struct SectionList: View {
         return Button {
             open(destination)
         } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: Self.rowSpacing) {
                 UnreadDot(visible: promoted.unreadCount > 0)
                 // A promoted topic is one conversation, not a list of them, so it takes
                 // the plain channel icon, and the lock if its parent channel is private.
                 ChannelIcon(isForum: false, size: 15)
                     .foregroundStyle(promoted.unreadCount > 0 ? SidebarTone.unread : SidebarTone.readIcon)
-                    .frame(width: 22, alignment: .center)
+                    .frame(width: Self.iconSlotWidth, alignment: .center)
                 Text(promoted.displayName)
                     .font(.callout.weight(promoted.unreadCount > 0 ? .semibold : .medium))
                     .foregroundStyle(promoted.unreadCount > 0 ? SidebarTone.unread : SidebarTone.readTitle)
@@ -413,11 +529,11 @@ struct SectionList: View {
                 Spacer(minLength: 4)
                 Badge(count: promoted.mentionCount, mention: true)
             }
-            .padding(.horizontal, 8)
+            .padding(.horizontal, Self.rowPadding)
             .frame(minHeight: Self.rowMinHeight)
             .background(
                 model.destination == destination ? Color(.tertiarySystemFill) : .clear,
-                in: RoundedRectangle(cornerRadius: 7)
+                in: RoundedRectangle(cornerRadius: Self.rowCornerRadius)
             )
             .contentShape(.rect)
         }
@@ -474,47 +590,12 @@ struct SectionList: View {
     }
 
     private func dmRow(_ dm: DMSummary) -> some View {
-        Button {
-            open(.dm(dm.dmKey))
+        let entry = RecentEntry(dm: dm, model: model)
+        return Button {
+            open(entry.destination)
         } label: {
-            HStack(spacing: ConversationUnreadDot.spacing) {
-                ConversationUnreadDot(visible: dm.unreadCount > 0)
-                HStack(spacing: 9) {
-                    SenderAvatar(
-                        name: model.title(forDM: dm.dmKey),
-                        userID: model.soleParticipant(inDM: dm.dmKey),
-                        size: 34
-                    )
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(model.title(forDM: dm.dmKey))
-                                .font(.callout.weight(dm.unreadCount > 0 ? .semibold : .medium))
-                                .foregroundStyle(dm.unreadCount > 0 ? SidebarTone.unread : SidebarTone.readTitle)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            Badge(count: dm.unreadCount, mention: true)
-                        }
-                        // The date rides with the preview, so a group's names have the whole line.
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(model.preview(forDM: dm) ?? " ")
-                                .foregroundStyle(dm.unreadCount > 0 ? TextTone.secondary : TextTone.tertiary)
-                                .lineLimit(1)
-                            Spacer(minLength: 4)
-                            if let date = dm.date {
-                                ConversationTime(date: date, isUnread: dm.unreadCount > 0)
-                            }
-                        }
-                        .font(.footnote)
-                    }
-                }
-            }
-            .padding(.leading, 4)
-            .padding(.trailing, 8)
-            .padding(.vertical, 6)
-            .background(
-                model.destination == .dm(dm.dmKey) ? Color(.tertiarySystemFill) : .clear,
-                in: RoundedRectangle(cornerRadius: 8)
-            )
+            RecentRow(entry: entry, isOpen: model.destination == entry.destination, minHeight: recentRowHeight)
+                .equatable()
         }
         .buttonStyle(.plain)
         .requestsNewestMessage(of: dm.date == nil ? .dm(key: dm.dmKey) : nil)

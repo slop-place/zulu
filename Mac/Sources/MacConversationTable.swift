@@ -78,7 +78,7 @@ struct MacConversationCellContent: View {
     static let horizontalPadding: CGFloat = 12
     static let topMargin: CGFloat = 12
     static let groupSpacing: CGFloat = 16
-    static let continuationSpacing: CGFloat = 10
+    static let continuationSpacing: CGFloat = 3
 
     var body: some View {
         content
@@ -109,11 +109,9 @@ struct MacConversationCellContent: View {
                 .padding(.top, Self.topMargin)
         case .message(let entry, let reactions, let isFirstUnread):
             VStack(alignment: .leading, spacing: 0) {
-                if entry.startsDay {
-                    DayDivider(date: entry.message.date).padding(.top, 12)
-                }
-                if isFirstUnread {
-                    UnreadDivider().padding(.top, 10)
+                if entry.startsDay || isFirstUnread {
+                    ConversationDivider(date: entry.startsDay ? entry.message.date : nil, unread: isFirstUnread)
+                        .padding(.top, ConversationDivider.topSpacing)
                 }
                 MessageRow(message: entry.message, startsGroup: entry.startsGroup, reactions: reactions)
                     .padding(.top, entry.startsGroup ? Self.groupSpacing : Self.continuationSpacing)
@@ -303,6 +301,7 @@ struct MacConversationTable: NSViewRepresentable {
     let scroll: MacConversationScroll
     let loader: MessageHistoryLoader
     let readTracker: ReadTracker?
+    let bottomInset: CGFloat
 
     func makeCoordinator() -> MacConversationTableCoordinator {
         MacConversationTableCoordinator(
@@ -340,12 +339,14 @@ struct MacConversationTable: NSViewRepresentable {
         scrollView.documentView = tableView
         let container = MacConversationContainer(scrollView: scrollView)
         context.coordinator.attach(tableView: tableView, scrollView: scrollView, container: container)
+        context.coordinator.setBottomInset(bottomInset)
         context.coordinator.apply(rows: rows)
         return container
     }
 
     func updateNSView(_ container: MacConversationContainer, context: Context) {
         context.coordinator.update(context: self.context)
+        context.coordinator.setBottomInset(bottomInset)
         context.coordinator.apply(rows: rows)
     }
 
@@ -706,6 +707,15 @@ final class MacConversationTableCoordinator: NSObject, NSTableViewDataSource, NS
     private func scrollToBottom(animated: Bool) {
         guard let tableView else { return }
         scrollTo(y: tableView.frame.height, animated: animated)
+    }
+
+    /// The composer floats over the bottom of the list, so the list scrolls its last
+    /// message clear of it, and a list at its newest message stays there as it grows.
+    func setBottomInset(_ inset: CGFloat) {
+        guard let scrollView, scrollView.scrollerInsets.bottom != inset else { return }
+        scrollView.contentInsets.bottom = Self.bottomMargin + inset
+        scrollView.scrollerInsets.bottom = inset
+        if follow.isPinned, !isUserScrolling { scrollToBottom(animated: false) }
     }
 
     func followNewest(animated: Bool) {

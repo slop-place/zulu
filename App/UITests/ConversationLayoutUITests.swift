@@ -85,11 +85,6 @@ final class ConversationLayoutUITests: XCTestCase {
         let field = app.textViews.firstMatch
         try XCTSkipUnless(field.waitForExistence(timeout: 10), "no conversation open: sign in and open one first")
         sleep(Self.settleSeconds)
-        // The drawer opens on launch and pushes the conversation off to the right.
-        if field.frame.minX > app.frame.width / 2 {
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-            sleep(Self.settleSeconds)
-        }
         return app
     }
 

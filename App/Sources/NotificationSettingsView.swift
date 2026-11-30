@@ -6,30 +6,24 @@ import UserNotifications
 struct NotificationSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(NotificationServiceSettings.self) private var settings
-    @Environment(\.dismiss) private var dismiss
     @State private var urlDraft = ""
     @State private var urlError: String?
 
     var body: some View {
-        NavigationStack {
-            Form {
-                serviceSection
-                deviceSection
-                if settings.canTalkToService {
-                    statusSection
-                    testSection
-                }
+        Form {
+            serviceSection
+            deviceSection
+            if settings.canTalkToService {
+                statusSection
+                testSection
             }
-            .navigationTitle("Notifications")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
-            }
-            .task {
-                urlDraft = settings.serviceURL?.absoluteString ?? ""
-                await settings.refreshPermission()
-                await settings.refreshStatus()
-            }
+        }
+        .navigationTitle("Notifications")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            urlDraft = settings.serviceURL?.absoluteString ?? ""
+            await settings.refreshPermission()
+            await settings.refreshStatus()
         }
     }
 
