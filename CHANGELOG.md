@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.0](https://github.com/slop-place/zulu/compare/zulu-v1.23.6...zulu-v1.24.0) (2026-11-30)
+
+
+### Features
+
+* native navigation with group pages, glass Mac sidebar and tighter chat spacing ([#91](https://github.com/slop-place/zulu/issues/91)) ([49745b1](https://github.com/slop-place/zulu/commit/49745b1bc35ce85cfbade01d1dea388d78ee06cb))
+
 ## [1.23.6](https://github.com/slop-place/zulu/compare/zulu-v1.23.5...zulu-v1.23.6) (2026-11-19)
 
 
