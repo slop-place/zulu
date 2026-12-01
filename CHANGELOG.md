@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.24.4](https://github.com/slop-place/zulu/compare/zulu-v1.24.3...zulu-v1.24.4) (2026-12-01)
+
+
+### Bug Fixes
+
+* stop a gap opening under a short first unread message on the Mac ([#100](https://github.com/slop-place/zulu/issues/100)) ([8e705d2](https://github.com/slop-place/zulu/commit/8e705d2f242332b0d32454b6998b0685fb849dfc))
+
 ## [1.24.3](https://github.com/slop-place/zulu/compare/zulu-v1.24.2...zulu-v1.24.3) (2026-12-01)
 
 
