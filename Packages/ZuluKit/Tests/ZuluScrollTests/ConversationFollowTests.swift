@@ -138,6 +138,15 @@ struct OpeningAtUnreadTests {
         #expect(follow.layoutChanged(to: layout(distance: 0)) == .toBottom)
         #expect(follow.isPinned)
     }
+
+    /// The unread message is the newest and the only one stored: the list is shorter than
+    /// the screen, so history loading above it must push it down, not off the top.
+    @Test func landingOnAListShorterThanTheScreenFollows() {
+        var follow = ConversationFollow(opensAt: 58)
+        _ = follow.layoutChanged(to: layout(distance: -520, content: 130))
+        #expect(follow.layoutChanged(to: layout(distance: -520, content: 130)) == .toBottom)
+        #expect(follow.isPinned)
+    }
 }
 
 /// Opened at an old message, the list holds a stretch of history whose bottom is not
