@@ -25,6 +25,8 @@ public struct ConversationLayout: Equatable, Sendable {
 
     public var isNearBottom: Bool { distanceFromBottom < Self.nearBottomDistance }
     public var isSettledAtBottom: Bool { abs(distanceFromBottom) <= Self.settledTolerance }
+    /// At the bottom, or with content too short to scroll down at all.
+    public var hasNothingBelow: Bool { distanceFromBottom <= Self.settledTolerance }
     /// Before the scroll view is laid out it reports an empty container, and every such
     /// report looks like sitting exactly at the bottom.
     public var isMeasured: Bool { containerHeight > 0 }
@@ -108,7 +110,7 @@ public struct ConversationFollow: Equatable, Sendable {
         case .landing:
             // So little below the unread message that the list is already at the bottom:
             // there is nothing left to read down to, so follow from here.
-            if new.isSettledAtBottom, reachesNewest { return pin() }
+            if new.hasNothingBelow, reachesNewest { return pin() }
             mode = .reading
             return nil
         case .pinned, .reading:
