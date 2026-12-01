@@ -575,7 +575,8 @@ final class MacConversationTableCoordinator: NSObject, NSTableViewDataSource, NS
         stale.remove(row.id)
         let old = heights[row.id]
         heights[row.id] = height
-        return old.map { abs($0 - height) > 0.5 } ?? (abs(estimate(row) - height) > 0.5)
+        // The table may hold an estimate made at another width, such as before it had one.
+        return old.map { abs($0 - height) > 0.5 } ?? true
     }
 
     /// A row on screen is trusted over the measurer, which cannot see what a row loads
