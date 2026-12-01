@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.24.3](https://github.com/slop-place/zulu/compare/zulu-v1.24.2...zulu-v1.24.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* follow the newest message when a conversation opens shorter than the window ([#98](https://github.com/slop-place/zulu/issues/98)) ([4d6c151](https://github.com/slop-place/zulu/commit/4d6c151d11475509041e0a3921a406b51ab7967c))
+* stop a gap opening under the first unread message on the Mac ([#97](https://github.com/slop-place/zulu/issues/97)) ([0be2503](https://github.com/slop-place/zulu/commit/0be250339424652317f65a0de1b1484f40cb02b7))
+
 ## [1.24.2](https://github.com/slop-place/zulu/compare/zulu-v1.24.1...zulu-v1.24.2) (2026-11-30)
 
 
