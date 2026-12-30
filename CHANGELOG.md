@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.25.0](https://github.com/slop-place/zulu/compare/zulu-v1.24.4...zulu-v1.25.0) (2026-12-30)
+
+
+### Features
+
+* add liquid glass app icon ([55a9d7b](https://github.com/slop-place/zulu/commit/55a9d7b579b00582d2988fa96dca711321197cad))
+* share photos, text, links and files to Zulu from other iOS apps ([#104](https://github.com/slop-place/zulu/issues/104)) ([57e625f](https://github.com/slop-place/zulu/commit/57e625f3f3a067edad7a625dbbea4625e11c53de))
+
 ## [1.24.4](https://github.com/slop-place/zulu/compare/zulu-v1.24.3...zulu-v1.24.4) (2026-12-01)
 
 
