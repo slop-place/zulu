@@ -22,7 +22,7 @@ targets:
   Zulu:
     type: application
     platform: iOS
-    sources: [Sources, Assets.xcassets, ../Shared/Sources]
+    sources: [Sources, ../Shared/AppIcon.icon, ../Shared/Sources]
     dependencies:
       - package: ZuluKit
         product: ZulipAPI
@@ -126,7 +126,7 @@ targets:
   ZuluMac:
     type: application
     platform: macOS
-    sources: [../Mac/Sources, ../Mac/Assets.xcassets, ../Mac/AppIcon.icon, ../Shared/Sources]
+    sources: [../Mac/Sources, ../Shared/AppIcon.icon, ../Shared/Sources]
     dependencies:
       - package: ZuluKit
         product: ZulipAPI
