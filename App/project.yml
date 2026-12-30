@@ -42,8 +42,11 @@ targets:
         product: ZuluScroll
       - package: ZuluKit
         product: ZuluGIFs
+      - package: ZuluKit
+        product: ZuluShare
       - package: MessagingUI
         product: MessagingUI
+      - target: ZuluShareExtension
     info:
       path: Zulu-Info.plist
       properties:
@@ -59,6 +62,8 @@ targets:
         # An iPhone app's own animations are held to 60 Hz on ProMotion screens without it.
         CADisableMinimumFrameDurationOnPhone: true
         UILaunchScreen: {}
+        # iOS refuses the messages donated for the share sheet's row of people without it.
+        NSUserActivityTypes: [INSendMessageIntent]
         # A foldable's open inner display, like an iPad, can show a conversation in a
         # window of its own beside the main one.
         UIApplicationSceneManifest:
@@ -88,6 +93,7 @@ targets:
         com.apple.developer.ubiquity-kvstore-identifier: $(TeamIdentifierPrefix)com.bwees.zulu
         # Export for the App Store rewrites this to production.
         aps-environment: development
+        com.apple.security.application-groups: [group.com.bwees.zulu]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.bwees.zulu
@@ -104,6 +110,61 @@ targets:
         # A device build now carries a real application-identifier, which moves its
         # keychain access group. One already signed in reads back no API key and
         # lands on the login screen once. Simulator builds stay unsigned and unaffected.
+        DEVELOPMENT_TEAM: 65AMD2STXG
+        CODE_SIGN_STYLE: Automatic
+
+  ZuluShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension
+      - Sources/ShareSuggestion.swift
+      - ../Shared/Sources/Avatar.swift
+      - ../Shared/Sources/ChannelIcon.swift
+      - ../Shared/Sources/Keychain.swift
+      - ../Shared/Sources/Platform.swift
+      - ../Shared/Sources/Tones.swift
+      - ../Shared/Sources/UploadCard.swift
+    dependencies:
+      - package: ZuluKit
+        product: ZulipAPI
+      - package: ZuluKit
+        product: ZuluCompose
+      - package: ZuluKit
+        product: ZuluMarkup
+      - package: ZuluKit
+        product: ZuluShare
+    info:
+      path: ZuluShareExtension-Info.plist
+      properties:
+        CFBundleDisplayName: Zulu
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            # Puts conversations in the share sheet's row of people.
+            IntentsSupported: [INSendMessageIntent]
+            # The dictionary form of this rule misses documents shared without a file
+            # address, such as a PDF open in Safari. Text and links are data too.
+            NSExtensionActivationRule: >-
+              SUBQUERY(extensionItems, $item,
+              SUBQUERY($item.attachments, $attachment,
+              ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.data").@count > 0).@count > 0
+    entitlements:
+      path: ZuluShareExtension.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.bwees.zulu]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bwees.zulu.share
+        SWIFT_VERSION: "6.0"
+        SWIFT_APPROACHABLE_CONCURRENCY: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # The App Store rejects an extension whose version differs from its app's.
+        MARKETING_VERSION: "1.24.4" # x-release-please-version
+        CURRENT_PROJECT_VERSION: "1"
         DEVELOPMENT_TEAM: 65AMD2STXG
         CODE_SIGN_STYLE: Automatic
 

@@ -75,20 +75,3 @@ struct AttachmentRow: View {
         .frame(maxWidth: Self.maxWidth, alignment: .leading)
     }
 }
-
-extension AttachmentKind {
-    var symbol: String {
-        switch self {
-        case .image: "photo"
-        case .video: "film"
-        case .audio: "waveform"
-        case .pdf: "doc.richtext"
-        case .archive: "doc.zipper"
-        case .spreadsheet: "tablecells"
-        case .presentation: "rectangle.on.rectangle"
-        case .code: "chevron.left.forwardslash.chevron.right"
-        case .text: "doc.text"
-        case .other: "doc"
-        }
-    }
-}

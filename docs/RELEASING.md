@@ -22,6 +22,8 @@ Team: **Brandon Wees, `65AMD2STXG`** (not FUTO Holdings). Bundle id: `com.bwees.
 - Enable **iCloud** (key-value storage). The Mac and iOS apps share groups and
   channel settings through it, and the Developer ID profile for the Mac DMG must
   carry it.
+- Enable **App Groups** and add `group.com.bwees.zulu`. The iOS share extension,
+  `com.bwees.zulu.share`, reads the signed-in account through it.
 
 `xcodebuild -allowProvisioningUpdates` creates the provisioning profile itself on
 every run, so there is no profile to make or store by hand. The App ID is the one

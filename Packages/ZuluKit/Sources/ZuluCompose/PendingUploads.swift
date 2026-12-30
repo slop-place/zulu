@@ -55,6 +55,11 @@ public struct PendingUploads: Equatable, Sendable {
         return upload.id
     }
 
+    /// For a file whose name is known only once it has been read.
+    public mutating func rename(_ id: UUID, to filename: String) {
+        update(id) { $0.filename = filename }
+    }
+
     public mutating func progress(_ id: UUID, fraction: Double) {
         update(id) { upload in
             guard case .uploading = upload.state else { return }

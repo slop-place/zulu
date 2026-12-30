@@ -171,6 +171,14 @@ extension ZulipClient {
         let (data, _) = try await URLSession.shared.data(for: request)
         return data
     }
+
+    /// A picture named by a message or a profile: the realm's own with credentials, one
+    /// from anywhere else without.
+    public func picture(at path: String) async throws -> Data {
+        if path.hasPrefix("/") { return try await media(at: path) }
+        guard let url = URL(string: path), url.scheme == "http" || url.scheme == "https" else { return Data() }
+        return try await URLSession.shared.data(from: url).0
+    }
 }
 
 /// Tags a sent message so its echo on this client's event queue says which send it

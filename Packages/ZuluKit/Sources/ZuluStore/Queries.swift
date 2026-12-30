@@ -67,31 +67,35 @@ public struct DMSummary: Decodable, FetchableRecord, Sendable, Identifiable, Equ
     public var date: Date? { lastTimestamp.map { Date(timeIntervalSince1970: TimeInterval($0)) } }
 }
 
+extension ChannelSummary {
+    static func visible(in db: Database) throws -> [ChannelSummary] {
+        try fetchAll(db, sql: """
+            SELECT c.id, COALESCE(c.alias, c.name) AS name, c.isRestricted, c.isMuted, c.pinned,
+                   COALESCE(c.modeOverride, c.detectedForum) AS isForum,
+                   (SELECT COUNT(*) FROM topic t WHERE t.channelID = c.id) AS topicCount,
+                   (SELECT COUNT(*) FROM unread u
+                     WHERE u.channelID = c.id AND \(TopicMuting.unreadIsVisible)) AS unreadCount,
+                   (SELECT COUNT(*) FROM unread u
+                     WHERE u.channelID = c.id AND \(TopicMuting.unreadIsVisible)
+                       AND \(GeneralChat.unreadIsGeneralChat)) AS generalChatUnreadCount,
+                   (SELECT COUNT(*) FROM unread u
+                     WHERE u.channelID = c.id AND u.isMention = 1) AS mentionCount,
+                   (SELECT COUNT(*) FROM unread u
+                     WHERE u.channelID = c.id AND u.isMention = 1
+                       AND \(GeneralChat.unreadIsGeneralChat)) AS generalChatMentionCount,
+                   c.position,
+                   \(GeneralChat.columns)
+              FROM channel c
+             WHERE \(ChannelVisibility.clause)
+             ORDER BY c.pinned DESC, c.position IS NULL, c.position, name COLLATE NOCASE
+            """)
+    }
+}
+
 extension ZuluStore {
 
     public func observeChannels() -> ValueObservation<ValueReducers.Fetch<[ChannelSummary]>> {
-        ValueObservation.tracking { db in
-            try ChannelSummary.fetchAll(db, sql: """
-                SELECT c.id, COALESCE(c.alias, c.name) AS name, c.isRestricted, c.isMuted, c.pinned,
-                       COALESCE(c.modeOverride, c.detectedForum) AS isForum,
-                       (SELECT COUNT(*) FROM topic t WHERE t.channelID = c.id) AS topicCount,
-                       (SELECT COUNT(*) FROM unread u
-                         WHERE u.channelID = c.id AND \(TopicMuting.unreadIsVisible)) AS unreadCount,
-                       (SELECT COUNT(*) FROM unread u
-                         WHERE u.channelID = c.id AND \(TopicMuting.unreadIsVisible)
-                           AND \(GeneralChat.unreadIsGeneralChat)) AS generalChatUnreadCount,
-                       (SELECT COUNT(*) FROM unread u
-                         WHERE u.channelID = c.id AND u.isMention = 1) AS mentionCount,
-                       (SELECT COUNT(*) FROM unread u
-                         WHERE u.channelID = c.id AND u.isMention = 1
-                           AND \(GeneralChat.unreadIsGeneralChat)) AS generalChatMentionCount,
-                       c.position,
-                       \(GeneralChat.columns)
-                  FROM channel c
-                 WHERE \(ChannelVisibility.clause)
-                 ORDER BY c.pinned DESC, c.position IS NULL, c.position, name COLLATE NOCASE
-                """)
-        }
+        ValueObservation.tracking(ChannelSummary.visible(in:))
     }
 
     public func observeTopics(inChannel id: Int) -> ValueObservation<ValueReducers.Fetch<[TopicSummary]>> {
@@ -461,44 +465,48 @@ extension ZuluStore {
     public func observeRecentConversations(limit: Int = 60)
         -> ValueObservation<ValueReducers.Fetch<[RecentConversation]>>
     {
-        ValueObservation.tracking { db in
-            try RecentConversation.fetchAll(db, sql: """
-                SELECT * FROM (
-                    SELECT t.channelID AS channelID,
-                           COALESCE(c.alias, c.name) AS channelName,
-                           t.name AS topic,
-                           COALESCE(c.modeOverride, c.detectedForum) AS isForum,
-                           c.isRestricted AS isRestricted,
-                           NULL AS dmKey,
-                           t.maxMessageID AS lastMessageID,
-                           tip.senderID AS lastSenderID,
-                           tip.senderName AS lastSender,
-                           tip.renderedContent AS lastContent,
-                           tip.timestamp AS lastTimestamp,
-                           (SELECT COUNT(*) FROM unread u
-                             WHERE u.channelID = t.channelID AND u.topic = t.name) AS unreadCount,
-                           (SELECT COUNT(*) FROM unread u
-                             WHERE u.channelID = t.channelID AND u.topic = t.name
-                               AND u.isMention = 1) AS mentionCount
-                      FROM topic t
-                      JOIN channel c ON c.id = t.channelID
-                      \(Self.topicTipJoin)
-                     WHERE c.hidden = 0
-                       AND c.isMuted = 0
-                       AND \(TopicMuting.isNotMuted(channel: "t.channelID", topic: "t.name"))
-                    UNION ALL
-                    SELECT NULL, NULL, NULL, NULL, NULL,
-                           d.dmKey,
-                           d.maxMessageID AS lastMessageID,
-                           tip.senderID, tip.senderName, tip.renderedContent, tip.timestamp,
-                           (SELECT COUNT(*) FROM unread u WHERE u.dmKey = d.dmKey),
-                           (SELECT COUNT(*) FROM unread u WHERE u.dmKey = d.dmKey AND u.isMention = 1)
-                      FROM dmConversation d
-                      \(Self.dmTipJoin)
-                )
-                ORDER BY lastMessageID DESC
-                LIMIT ?
-                """, arguments: [limit])
-        }
+        ValueObservation.tracking { db in try RecentConversation.newest(limit, in: db) }
+    }
+}
+
+extension RecentConversation {
+    static func newest(_ limit: Int, in db: Database) throws -> [RecentConversation] {
+        try fetchAll(db, sql: """
+            SELECT * FROM (
+                SELECT t.channelID AS channelID,
+                       COALESCE(c.alias, c.name) AS channelName,
+                       t.name AS topic,
+                       COALESCE(c.modeOverride, c.detectedForum) AS isForum,
+                       c.isRestricted AS isRestricted,
+                       NULL AS dmKey,
+                       t.maxMessageID AS lastMessageID,
+                       tip.senderID AS lastSenderID,
+                       tip.senderName AS lastSender,
+                       tip.renderedContent AS lastContent,
+                       tip.timestamp AS lastTimestamp,
+                       (SELECT COUNT(*) FROM unread u
+                         WHERE u.channelID = t.channelID AND u.topic = t.name) AS unreadCount,
+                       (SELECT COUNT(*) FROM unread u
+                         WHERE u.channelID = t.channelID AND u.topic = t.name
+                           AND u.isMention = 1) AS mentionCount
+                  FROM topic t
+                  JOIN channel c ON c.id = t.channelID
+                  \(ZuluStore.topicTipJoin)
+                 WHERE c.hidden = 0
+                   AND c.isMuted = 0
+                   AND \(TopicMuting.isNotMuted(channel: "t.channelID", topic: "t.name"))
+                UNION ALL
+                SELECT NULL, NULL, NULL, NULL, NULL,
+                       d.dmKey,
+                       d.maxMessageID AS lastMessageID,
+                       tip.senderID, tip.senderName, tip.renderedContent, tip.timestamp,
+                       (SELECT COUNT(*) FROM unread u WHERE u.dmKey = d.dmKey),
+                       (SELECT COUNT(*) FROM unread u WHERE u.dmKey = d.dmKey AND u.isMention = 1)
+                  FROM dmConversation d
+                  \(ZuluStore.dmTipJoin)
+            )
+            ORDER BY lastMessageID DESC
+            LIMIT ?
+            """, arguments: [limit])
     }
 }

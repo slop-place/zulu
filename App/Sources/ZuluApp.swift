@@ -16,10 +16,17 @@ struct ZuluApp: App {
                     await model.bootstrap()
                 }
                 .task(id: model.phase) {
-                    if model.phase == .signedIn { await push.enable() }
+                    if model.phase == .signedOut { ShareSupport.withdraw() }
+                    guard model.phase == .signedIn else { return }
+                    ShareSupport.suggestConversations(of: model)
+                    await push.enable()
                 }
                 .onChange(of: model.destination) { Task { await push.clearDelivered() } }
+                .onChange(of: model.status) {
+                    if model.status == .live { Task { await ShareSupport.publish(model) } }
+                }
                 .onChange(of: scenePhase) {
+                    if scenePhase == .background { Task { await ShareSupport.publish(model) } }
                     guard scenePhase == .active else { return }
                     Task {
                         await push.clearDelivered()
