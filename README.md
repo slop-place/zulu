@@ -15,17 +15,19 @@ for mentions and direct messages while it is running.
 ## Status
 
 Early but usable. Sign in against any Zulip server; read and send in channels, topics and
-DMs; react and reply; attach files, photos and camera captures; vote in polls. A Go
-notification service lives in `service/` and builds to a container, but is not deployed.
+DMs; react and reply; attach files, photos and camera captures; share to Zulu from other
+iOS apps; vote in polls. A Go notification service lives in `service/` and builds to a
+container, but is not deployed.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `App` | The iOS app, and the Xcode project that builds both apps |
+| `App/ShareExtension` | Zulu in the iOS share sheet |
 | `Mac` | The macOS app |
 | `Shared` | SwiftUI shared by both apps: the model, messages, composer pieces |
-| `Packages/ZuluKit` | `ZulipAPI`, `ZuluStore` (GRDB), `ZuluSync`, `ZuluMarkup`, `ZuluEmoji`, `ZuluCompose`, `ZuluPolls` |
+| `Packages/ZuluKit` | `ZulipAPI`, `ZuluStore` (GRDB), `ZuluSync`, `ZuluMarkup`, `ZuluEmoji`, `ZuluCompose`, `ZuluPolls`, `ZuluShare` |
 | `service` | The Go notification service |
 | `spec` | Notification rule cases shared by the Swift and Go tests |
 | `docs` | Release process |

@@ -24,12 +24,21 @@ enum AccountStorage {
     static func load() -> ZulipAccount? {
         guard let data = UserDefaults.standard.data(forKey: defaultsKey),
               let stored = try? JSONDecoder().decode(Stored.self, from: data),
-              let apiKey = SecretStore.read(service: service, account: stored.email)
+              let apiKey = apiKey(for: stored.email)
         else { return nil }
 
         return ZulipAccount(
             realmURL: stored.realmURL, email: stored.email, apiKey: apiKey, userID: stored.userID
         )
+    }
+
+    static func apiKey(for email: String) -> String? {
+        SecretStore.read(service: service, account: email)
+    }
+
+    /// Lets every process in the access group read the API key.
+    static func shareAPIKey(for email: String, with accessGroup: String) {
+        SecretStore.move(service: service, account: email, to: accessGroup)
     }
 
     static func clear() {
@@ -89,6 +98,14 @@ enum SecretStore {
               let data = try? Data(contentsOf: url)
         else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// Reads and deletes look in every group the process has, so they still find it.
+    static func move(service: String, account: String, to accessGroup: String) {
+        SecItemUpdate(
+            query(service: service, account: account),
+            [kSecAttrAccessGroup as String: accessGroup] as CFDictionary
+        )
     }
 
     static func delete(service: String, account: String) {

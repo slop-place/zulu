@@ -12,6 +12,7 @@ let package = Package(
         .library(name: "ZuluMarkup", targets: ["ZuluMarkup"]),
         .library(name: "ZuluPolls", targets: ["ZuluPolls"]),
         .library(name: "ZuluScroll", targets: ["ZuluScroll"]),
+        .library(name: "ZuluShare", targets: ["ZuluShare"]),
         .library(name: "ZuluStore", targets: ["ZuluStore"]),
         .library(name: "ZuluSync", targets: ["ZuluSync"]),
     ],
@@ -26,9 +27,11 @@ let package = Package(
         .target(name: "ZuluMarkup", dependencies: ["ZuluEmoji"]),
         .target(name: "ZuluPolls"),
         .target(name: "ZuluScroll"),
+        .target(name: "ZuluShare", dependencies: ["ZuluEmoji"]),
         .target(name: "ZuluStore", dependencies: [
             "ZulipAPI",
             "ZuluEmoji",
+            "ZuluShare",
             .product(name: "GRDB", package: "GRDB.swift"),
         ]),
         .target(name: "ZuluSync", dependencies: ["ZulipAPI", "ZuluEmoji", "ZuluStore"]),
@@ -38,10 +41,11 @@ let package = Package(
         .testTarget(name: "ZuluEmojiTests", dependencies: ["ZuluEmoji"]),
         .testTarget(name: "ZuluGIFsTests", dependencies: ["ZuluGIFs", "ZulipAPI"]),
         .testTarget(name: "ZulipAPITests", dependencies: ["ZulipAPI"]),
-        .testTarget(name: "ZuluStoreTests", dependencies: ["ZuluStore", "ZulipAPI", "ZuluEmoji"]),
+        .testTarget(name: "ZuluStoreTests", dependencies: ["ZuluStore", "ZulipAPI", "ZuluEmoji", "ZuluShare"]),
         .testTarget(name: "ZuluMarkupTests", dependencies: ["ZuluMarkup"]),
         .testTarget(name: "ZuluPollsTests", dependencies: ["ZuluPolls"]),
         .testTarget(name: "ZuluScrollTests", dependencies: ["ZuluScroll"]),
+        .testTarget(name: "ZuluShareTests", dependencies: ["ZuluShare"]),
         .testTarget(name: "ZuluSyncTests", dependencies: ["ZuluSync", "ZuluStore"]),
     ]
 )

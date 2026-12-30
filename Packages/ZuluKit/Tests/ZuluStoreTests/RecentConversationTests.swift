@@ -2,6 +2,7 @@ import Foundation
 import GRDB
 import Testing
 import ZulipAPI
+import ZuluShare
 @testable import ZuluStore
 
 /// The Recent view lists topics and direct messages together, newest first, and leaves
@@ -72,5 +73,25 @@ struct RecentConversationTests {
         try store.setMuted(true, topic: "lunch", inChannel: 7)
         let rows = try await recent(store)
         #expect(!rows.contains { $0.topic == "lunch" })
+    }
+
+    @Test func theShareDirectoryListsWhatRecentAndTheSidebarShow() throws {
+        let store = try store()
+        try store.writer.write { db in
+            try UserRecord(id: 4, fullName: "Bot", isBot: true).insert(db)
+            try UserRecord(id: 2, fullName: "Ana", email: "ana@example.com").insert(db)
+        }
+        let account = ShareDirectory.Account(
+            realmURL: URL(string: "https://zulip.example")!, email: "me@example.com", userID: 2
+        )
+
+        let directory = try store.shareDirectory(for: account)
+
+        #expect(directory.recents == [
+            .topic(channelID: 7, name: "lunch"), .direct(userIDs: [2]), .topic(channelID: 7, name: "deploys"),
+        ])
+        #expect(directory.channels.map(\.name) == ["engineering", "noise"])
+        #expect(directory.channels[0].topics == ["lunch", "deploys"])
+        #expect(directory.people.map(\.name) == ["Ana", "Bot"])
     }
 }

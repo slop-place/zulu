@@ -77,6 +77,8 @@ final class AppModel {
     /// Each message the live queue delivers, for a platform that wants to notify about
     /// it. Unset, arrivals are simply written to the store like everything else.
     var messageArrivalHandler: ((ZulipMessage) -> Void)?
+    /// Each conversation a message was sent to, for a platform that suggests them elsewhere.
+    @ObservationIgnored var messageSentHandler: ((ConversationSource) -> Void)?
     let typing = TypingIndicators()
     let outbox = Outbox()
     /// Unsent drafts, one per conversation, kept for the signed-in account.
@@ -343,19 +345,22 @@ final class AppModel {
     func sendReturningID(
         _ text: String, in source: ConversationSource, echo: LocalEcho? = nil
     ) async -> SendOutcome {
-        guard let client, let selfID = account?.userID else { return .failed("Not signed in.") }
+        guard let client, let account else { return .failed("Not signed in.") }
         do {
+            let messageID: Int
             switch source {
             case .topic(let channelID, let name, _):
-                return .sent(messageID: try await client.sendMessage(
+                messageID = try await client.sendMessage(
                     toChannel: channelID, topic: name, content: text, echo: echo
-                ))
+                )
             case .dm(let key):
-                let recipients = key.split(separator: ",").compactMap { Int($0) }.filter { $0 != selfID }
-                return .sent(messageID: try await client.sendMessage(
-                    toUsers: recipients.isEmpty ? [selfID] : recipients, content: text, echo: echo
-                ))
+                let recipients = key.split(separator: ",").compactMap { Int($0) }.filter { $0 != account.userID }
+                messageID = try await client.sendMessage(
+                    toUsers: recipients.isEmpty ? [account.userID] : recipients, content: text, echo: echo
+                )
             }
+            if account == self.account { messageSentHandler?(source) }
+            return .sent(messageID: messageID)
         } catch {
             return .failed(Self.describe(error))
         }
@@ -558,16 +563,7 @@ extension AppModel {
     func imageData(at path: String) async -> Data? {
         if let cached = Self.imageCache.value(for: path) { return cached }
 
-        let data: Data?
-        if path.hasPrefix("/") {
-            data = try? await client?.media(at: path)
-        } else if let url = URL(string: path), url.scheme == "http" || url.scheme == "https" {
-            data = try? await URLSession.shared.data(from: url).0
-        } else {
-            data = nil
-        }
-
-        guard let data, !data.isEmpty else { return nil }
+        guard let data = try? await client?.picture(at: path), !data.isEmpty else { return nil }
         Self.imageCache.insert(data, for: path)
         return data
     }
