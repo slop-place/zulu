@@ -20,8 +20,7 @@ final class ComposerUploads {
     }
 
     private(set) var pending = PendingUploads()
-    /// The bytes of each picture, for its card's thumbnail.
-    private(set) var previews: [UUID: Data] = [:]
+    private(set) var previews: [UUID: Image] = [:]
     @ObservationIgnored private var sources: [UUID: Source] = [:]
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
 
@@ -39,12 +38,18 @@ final class ComposerUploads {
 
     func upload(files urls: [URL], model: AppModel) {
         for url in urls where url.isFileURL {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url) else { continue }
             let type = UTType(filenameExtension: url.pathExtension) ?? .data
-            upload(data, filename: url.lastPathComponent, contentType: type.preferredMIME, model: model)
+            upload(filename: url.lastPathComponent, contentType: type.preferredMIME, model: model) {
+                await Self.contents(of: url)
+            }
         }
+    }
+
+    @concurrent
+    nonisolated private static func contents(of url: URL) async -> Data? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return try? Data(contentsOf: url)
     }
 
     func retry(_ id: UUID, model: AppModel) {
@@ -95,7 +100,12 @@ final class ComposerUploads {
                 pending.fail(id, message: Self.unreadable)
                 return
             }
-            if source.contentType.hasPrefix(Self.imageMIMEPrefix) { previews[id] = data }
+            let isImage = source.contentType.hasPrefix(Self.imageMIMEPrefix)
+            if isImage {
+                let preview = await UploadCard.thumbnail(from: data)
+                guard !Task.isCancelled else { return }
+                previews[id] = preview
+            }
 
             let outcome = await model.upload(
                 data, filename: source.filename, contentType: source.contentType, progress: report
@@ -104,7 +114,7 @@ final class ComposerUploads {
             tasks[id] = nil
             switch outcome {
             case .success(let file):
-                if let preview = previews[id] { AppModel.rememberImageData(preview, at: file.path) }
+                if isImage { AppModel.rememberImageData(data, at: file.path) }
                 pending.finish(id, path: file.path, filename: file.filename)
             case .failure(let message):
                 pending.fail(id, message: message)
@@ -169,25 +179,33 @@ struct ComposerUploadStrip: View {
 /// The card, with a restored draft's picture fetched back for it.
 private struct ComposerUploadCard: View {
     let upload: PendingUpload
-    /// A picture's own bytes, when this device still has them.
-    let preview: Data?
+    let preview: Image?
     let retry: () -> Void
     let remove: () -> Void
 
     @Environment(AppModel.self) private var model
     /// A picture restored from a saved draft, fetched back from the realm.
-    @State private var fetched: Data?
+    @State private var fetched: Image?
 
     var body: some View {
         UploadCard(
-            upload: upload, thumbnail: (preview ?? fetched).flatMap(Platform.image(from:)),
-            retry: retry, remove: remove
+            upload: upload, thumbnail: preview ?? fetched, retry: retry, remove: remove
         )
         .task(id: upload.state) { await fetchRestoredPicture() }
     }
 
     private func fetchRestoredPicture() async {
         guard upload.isImage, preview == nil, fetched == nil, case .uploaded(let path) = upload.state else { return }
-        fetched = await model.imageData(at: path)
+        guard let data = await model.imageData(at: path) else { return }
+        fetched = await UploadCard.thumbnail(from: data)
+    }
+}
+
+private extension UploadCard {
+    /// Room for a wide picture to fill its square tile on a 3x screen.
+    static let thumbnailPixels = 384
+
+    static func thumbnail(from data: Data) async -> Image? {
+        await Platform.decodedImage(from: data, maxPixelSize: thumbnailPixels)?.swiftUIImage
     }
 }
