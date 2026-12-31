@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3](https://github.com/slop-place/zulu/compare/notifyd-v1.1.2...notifyd-v1.1.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* **service:** bump golang.org/x/net to v0.64.0 for GO-2026-7051 ([#105](https://github.com/slop-place/zulu/issues/105)) ([359e042](https://github.com/slop-place/zulu/commit/359e04240bc91644cf073c9d549bc208f8792e0e))
+
 ## [1.1.2](https://github.com/slop-place/zulu/compare/notifyd-v1.1.1...notifyd-v1.1.2) (2026-10-26)
 
 
