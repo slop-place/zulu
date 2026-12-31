@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.1](https://github.com/slop-place/zulu/compare/zulu-v1.25.0...zulu-v1.25.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* stop the freeze when photos are attached ([bf931c0](https://github.com/slop-place/zulu/commit/bf931c06a6bfb73b35be322773cec756aae6b748))
+
 ## [1.25.0](https://github.com/slop-place/zulu/compare/zulu-v1.24.4...zulu-v1.25.0) (2026-12-30)
 
 
