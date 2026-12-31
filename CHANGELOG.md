@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.25.2](https://github.com/slop-place/zulu/compare/zulu-v1.25.1...zulu-v1.25.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* keep the keyboard and draft in place when another topic gets a message ([#108](https://github.com/slop-place/zulu/issues/108)) ([847d254](https://github.com/slop-place/zulu/commit/847d25486ec6fbfd7d608ca370e267bd5345f028))
+
 ## [1.25.1](https://github.com/slop-place/zulu/compare/zulu-v1.25.0...zulu-v1.25.1) (2026-12-31)
 
 
