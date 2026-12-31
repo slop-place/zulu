@@ -9,6 +9,7 @@ struct ConversationView: View {
     typealias Source = ConversationSource
 
     let source: Source
+    var onShowAllTopics: () -> Void = {}
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isStandaloneConversation) private var isStandalone
@@ -89,6 +90,7 @@ struct ConversationView: View {
                 if !isStandalone {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button("All topics", systemImage: "list.bullet") {
+                            onShowAllTopics()
                             model.destination = .channel(forum.id)
                         }
                     }

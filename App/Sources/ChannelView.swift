@@ -4,27 +4,32 @@ import ZuluStore
 
 /// A channel renders as a topic list or as flat chat, decided by how its traffic is
 /// actually spread, or by the reader's choice. A chat room opens on the topic its
-/// traffic is in, as on the Mac.
+/// traffic is in, as on the Mac, and stays on it while a message is being written there.
 struct ChannelView: View {
     let channel: ChannelSummary
     @Environment(AppModel.self) private var model
+    @Environment(\.isCoveredByList) private var isCoveredByList
 
     /// Newest first.
     @State private var topics: [TopicSummary] = []
+    @State private var composing: ConversationView.Source?
+
+    private var newest: ConversationView.Source? {
+        guard !channel.rendersAsForum, let topic = topics.first else { return nil }
+        return .topic(channelID: channel.id, name: topic.name, channelName: channel.name)
+    }
 
     var body: some View {
         Group {
-            if channel.rendersAsForum {
+            if let source = isCoveredByList ? newest : composing ?? newest {
+                ConversationView(source: source, onShowAllTopics: { composing = nil }).id(source)
+            } else if channel.rendersAsForum {
                 topicList
-            } else if let newest = topics.first {
-                let source = ConversationView.Source.topic(
-                    channelID: channel.id, name: newest.name, channelName: channel.name
-                )
-                ConversationView(source: source).id(source)
             } else {
                 EmptyStateView(text: "Nothing in #\(channel.name) yet.")
             }
         }
+        .onPreferenceChange(ComposingKey.self) { composing = $0 }
         .task(id: channel.id) { await observeTopics() }
     }
 

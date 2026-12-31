@@ -40,6 +40,11 @@ struct ComposerBar: View {
 
     private var isEditing: Bool { editMode?.isEditing == true }
 
+    private var isComposing: Bool {
+        hasKeyboard || showEmoji || attachment != nil || isEditing || replyingTo != nil
+            || !draft.isEmpty || !uploads.pending.isEmpty
+    }
+
     /// What Send would post, with every finished upload linked after the typed text.
     private var outgoing: String { uploads.pending.message(with: draft) }
 
@@ -109,6 +114,7 @@ struct ComposerBar: View {
         }
         .padding(.horizontal, Self.horizontalPadding)
         .padding(.vertical, 8)
+        .preference(key: ComposingKey.self, value: isComposing ? source : nil)
         .task(id: source) {
             typingSender?.stop()
             // What was being edited belongs to the conversation being left.
@@ -379,6 +385,14 @@ struct ComposerBar: View {
 
     private static func pastedName(_ type: UTType) -> String {
         "pasted-\(UUID().uuidString.prefix(8)).\(type.preferredFilenameExtension ?? "png")"
+    }
+}
+
+struct ComposingKey: PreferenceKey {
+    static let defaultValue: ConversationSource? = nil
+
+    static func reduce(value: inout ConversationSource?, nextValue: () -> ConversationSource?) {
+        value = value ?? nextValue()
     }
 }
 
